@@ -86,22 +86,36 @@ def acceptable(d):
             if sign*(v["candidate"][k]-v["base"][k]) < -1e-12: return False
     return True
 
+def legacy_check(w,seeds):
+    result=[]
+    for seed in seeds:
+        x,fn=dataset(seed); p=predict(x)
+        q=p+active(x)*w[np.searchsorted(cuts,x[:,12],side="left")]
+        a,_=fn(p); b,_=fn(q)
+        result.append({"seed":seed,"veto":guard(a,b),
+                       "flips":int(np.sum((p<.4)!=(q<.4))),
+                       "changed":int(np.sum(p!=q)),
+                       "delta":{k:b[k]-a[k] for k in ("pair","ndcg","regret","ad","ood","rho")}})
+    return result
+
 def main():
     out=Path(sys.argv[1]); out.mkdir(parents=True,exist_ok=False)
     trials=[]
     # Validation only: bounded monotone completion-time residual.
-    for amplitude in (.01,.02,.04,.06,.08,.12):
+    for amplitude in (.0025,.005,.01,.02,.04,.06,.08,.12):
         w=np.linspace(amplitude,0,len(cuts)+1)
         d=evaluate(w,120001)
-        trials.append((w,d,acceptable(d)))
+        legacy=legacy_check(w,(181001,181011,181021))
+        d["legacy_validation"]=legacy
+        trials.append((w,d,acceptable({k:v for k,v in d.items() if k!="legacy_validation"}) and not any(v["veto"] or v["flips"] for v in legacy)))
     valid=[t for t in trials if t[2] and t[1]["short"]["changed"]]
     report={"baseline_sha":sha(base),"validation":[{"weights":w.tolist(),"metrics":d,"pass":ok} for w,d,ok in trials]}
     if valid:
         w,_,_=max(valid,key=lambda t:t[1]["short"]["candidate"]["pair"])
-        report["holdout"]=evaluate(w,940001)
+        report["holdout"]=evaluate(w,1940001)
         report["legacy"]=[]
         ok=acceptable(report["holdout"])
-        for seed in (910031,910041,910051,910061,910071):
+        for seed in (1910031,1910041,1910051,1910061,1910071):
             x,fn=dataset(seed); p=predict(x)
             q=p+active(x)*w[np.searchsorted(cuts,x[:,12],side="left")]
             a,_=fn(p); b,_=fn(q); veto=guard(a,b)
