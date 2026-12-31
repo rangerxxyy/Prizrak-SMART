@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -37,6 +38,8 @@ func TestNextGenParity100k(t *testing.T) {
 		parityFileName = "parity_v41_100k.bin"
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v42" {
 		parityFileName = "parity_v42_100k.bin"
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v43" {
+		parityFileName = "parity_v43_100k.bin"
 	}
 	f, err := os.Open(filepath.Join(dir, parityFileName))
 	if err != nil {
@@ -71,6 +74,8 @@ func TestNextGenParity100k(t *testing.T) {
 		modelNames = []string{"v41_lite"}
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v42" {
 		modelNames = []string{"v42_ultralite24", "v42_ultralite32", "v42_lite40", "v42_lite48", "v42_balanced72", "v42_quality128"}
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v43" {
+		modelNames = []string{"v43_lite40", "v43_lite48", "v43_lite56", "v43_balanced72", "v43_quality128"}
 	}
 	for _, mname := range modelNames {
 		want := make([]float64, int(nVec))
@@ -302,6 +307,125 @@ func BenchmarkNextGenV42Inference(b *testing.B) {
 		{"v42_quality128", filepath.Join(dir, "Model-v42_quality128.bin")},
 	}
 
+	sample := make([]float64, 30)
+	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
+
+	for _, m := range models {
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		if err != nil {
+			b.Fatalf("load %s: %v", m.name, err)
+		}
+		b.Run("single/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink = ens.PredictSingle(sample, 0)
+			}
+			_ = sink
+		})
+		b.Run("parallel/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				var sink float64
+				for pb.Next() {
+					sink = ens.PredictSingle(sample, 0)
+				}
+				_ = sink
+			})
+		})
+	}
+}
+
+
+func TestNextGenV43MemWorker(t *testing.T) {
+	modelPath := os.Getenv("SMART_MEM_MODEL_PATH")
+	modelName := os.Getenv("SMART_MEM_MODEL_NAME")
+	if modelPath == "" || modelName == "" {
+		t.Skip("worker helper; invoked by TestNextGenV43IsolatedMemory")
+	}
+	st, err := os.Stat(modelPath)
+	if err != nil {
+		t.Fatalf("stat %s: %v", modelName, err)
+	}
+	runtime.GC()
+	var before, peak, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	start := time.Now()
+	ens, err := leaves.LGEnsembleFromFile(modelPath, false)
+	loadDur := time.Since(start)
+	if err != nil {
+		t.Fatalf("load %s: %v", modelName, err)
+	}
+	runtime.ReadMemStats(&peak)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	rssKB, hwmKB := readLinuxRSSKB()
+
+	retainedHeap := int64(0)
+	if after.HeapAlloc >= before.HeapAlloc {
+		retainedHeap = int64(after.HeapAlloc - before.HeapAlloc)
+	}
+	peakHeap := int64(0)
+	if peak.HeapAlloc >= before.HeapAlloc {
+		peakHeap = int64(peak.HeapAlloc - before.HeapAlloc)
+	}
+	cumAlloc := int64(0)
+	if peak.TotalAlloc >= before.TotalAlloc {
+		cumAlloc = int64(peak.TotalAlloc - before.TotalAlloc)
+	}
+	t.Logf("V43_ISO_MEM %-18s file=%8dB trees=%3d load=%-10v retained_heap=%8dB peak_heap=%8dB cum_alloc=%10dB rss=%dKB peak_rss=%dKB",
+		modelName, st.Size(), ens.NEstimators(), loadDur, retainedHeap, peakHeap, cumAlloc, rssKB, hwmKB)
+	runtime.KeepAlive(ens)
+}
+
+func TestNextGenV43IsolatedMemory(t *testing.T) {
+	dir := nextgenDir(t)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v42_quality128", filepath.Join(dir, "Model-v42_quality128.bin")},
+		{"v43_lite40", filepath.Join(dir, "Model-v43_lite40.bin")},
+		{"v43_lite48", filepath.Join(dir, "Model-v43_lite48.bin")},
+		{"v43_lite56", filepath.Join(dir, "Model-v43_lite56.bin")},
+		{"v43_balanced72", filepath.Join(dir, "Model-v43_balanced72.bin")},
+		{"v43_quality128", filepath.Join(dir, "Model-v43_quality128.bin")},
+	}
+	for _, m := range models {
+		cmd := exec.Command(os.Args[0], "-test.v", "-test.run=^TestNextGenV43MemWorker$")
+		cmd.Env = append(os.Environ(),
+			"SMART_MEM_MODEL_NAME="+m.name,
+			"SMART_MEM_MODEL_PATH="+m.path,
+		)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("subprocess %s failed: %v\n%s", m.name, err, string(out))
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, "V43_ISO_MEM") {
+				t.Log(strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+func BenchmarkNextGenV43Inference(b *testing.B) {
+	dir := nextgenDir(b)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v42_quality128", filepath.Join(dir, "Model-v42_quality128.bin")},
+		{"v43_lite40", filepath.Join(dir, "Model-v43_lite40.bin")},
+		{"v43_lite48", filepath.Join(dir, "Model-v43_lite48.bin")},
+		{"v43_lite56", filepath.Join(dir, "Model-v43_lite56.bin")},
+		{"v43_balanced72", filepath.Join(dir, "Model-v43_balanced72.bin")},
+		{"v43_quality128", filepath.Join(dir, "Model-v43_quality128.bin")},
+	}
 	sample := make([]float64, 30)
 	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
 
