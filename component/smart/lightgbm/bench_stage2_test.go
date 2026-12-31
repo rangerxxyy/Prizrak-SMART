@@ -59,7 +59,7 @@ func TestStage2PythonGoParity(t *testing.T) {
 		if !tf.TransformsEnabled {
 			t.Fatalf("%s: expected TransformsEnabled=true", mname)
 		}
-		ens, err := leaves.LGEnsembleFromFile(modelPath, true)
+		ens, err := leaves.LGEnsembleFromFile(modelPath, false)
 		if err != nil {
 			t.Fatalf("%s: LGEnsembleFromFile: %v", mname, err)
 		}
@@ -120,7 +120,7 @@ func TestStage2LoadMemoryAndSize(t *testing.T) {
 		runtime.ReadMemStats(&before)
 
 		start := time.Now()
-		ens, err := leaves.LGEnsembleFromFile(m.path, true)
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
 		loadDur := time.Since(start)
 		if err != nil {
 			t.Fatalf("load %s: %v", m.name, err)
@@ -157,7 +157,7 @@ func BenchmarkStage2Inference(b *testing.B) {
 	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
 
 	for _, m := range models {
-		ens, err := leaves.LGEnsembleFromFile(m.path, true)
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
 		if err != nil {
 			b.Fatalf("load %s: %v", m.name, err)
 		}
