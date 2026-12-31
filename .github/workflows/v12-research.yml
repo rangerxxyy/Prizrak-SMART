@@ -43,6 +43,11 @@ jobs:
           if test -f /tmp/v12-results/Candidate.bin; then
             python tools/smart-model/v12_peak_probe.py /tmp/v12-results/Candidate.bin /tmp/v12-results/peak-probe.json
           fi
+      - name: Export validated quantized PRMC
+        run: |
+          if test -f /tmp/v12-results/peak-probe.json; then
+            python tools/smart-model/v12_peak_export.py /tmp/v12-results
+          fi
       - name: Report candidate acceptance
         run: |
           cat /tmp/v12-results/report.json
