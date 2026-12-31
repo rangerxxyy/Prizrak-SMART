@@ -350,7 +350,7 @@ def main():
         (0.13, 7, "huber"),
         (0.15, 6, "huber"),
         (0.13, 6, "regression"),
-        (0.13, 6, "regression_l1"),
+        (0.13, 6, "fair"),
     ]:
         b = train_v44_lgb(X_tr_nh, y_tr_win, X_va_nh, y_va_win, n_trees=56, num_leaves=27, max_depth=md, lr=lr, objective=obj)
         vm = group_bootstrap_metrics(b.predict(X_va), eval_va, g_va, n_boot=60)
