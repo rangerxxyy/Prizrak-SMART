@@ -32,9 +32,11 @@ def rules(kind):
  if kind=='tiny':return common+[(8,np.log1p(4/1024),False),(12,np.log1p(.01/60),True)]
  bulk=common+[(16,.5,True),(1,.5,False),(8,np.log1p(.25),True)]
  if kind=='cold':return bulk+[(0,1.5,False),(14,.001,False)]
+ if kind=='asym':return bulk+[(6,np.log1p(900),False),(0,7.5,True)]
+ if kind=='fast':return bulk+[(6,np.log1p(900),True),(12,np.log1p(2/60),False),(0,7.5,True)]
  return bulk+[(12,np.log1p(6/60),False),(0,7.5,True)]
 def train(kind,objective='robust',rounds=10,leaves=14):
- names={'cold':['cold'],'bulk':['bulk','stale','peak','history','balance'],'tiny':['uncertainty','reliability','idle','udp']}[kind]
+ names={'cold':['cold'],'bulk':['bulk','stale','peak','history','balance'],'tiny':['uncertainty','reliability','idle','udp']}['bulk' if kind in ('asym','fast') else kind]
  data=cases(151000,400)
  x=np.vstack([data[n][0] for n in names])
  t=np.expm1(x[:,12])*60
@@ -46,6 +48,7 @@ def train(kind,objective='robust',rounds=10,leaves=14):
   y=.69+1.02*trust/(1+(rtt+.3*conn)/90)
  else:
   y=.84+.65/(1+t/1.5)-.034*np.log1p(t)-4*x[:,17]
+ if kind in ('asym','fast'):y=1.05+.47/(1+t/1.5)-.036*np.log1p(t)-4*x[:,17]
  p=O.predict(x)
  eligible=np.logical_and.reduce([(x[:,i]>c)==more for i,c,more in rules(kind)])
  weight=np.ones(len(p))
@@ -67,5 +70,28 @@ def search():
  bulk=train('bulk',rounds=12)
  models={'ordered':O,'prior':compact('prior',cold+tiny),'robust':compact('robust',cold+tiny+bulk)}
  summary(models,[152000,152100],'stage1')
-if __name__=='__main__':search()
+def branch(kind,node):
+ for i,cut,_ in rules(kind):node=node[3] if _ else node[2]
+ return node
+def merge(a,b,c,d):
+ def path(node,conditions):
+  return gate(node,[(i,scaled(i,v),more) for i,v,more in conditions])
+ def select(i,v,l,r):return (i,scaled(i,v),l,r) if l!=r else l
+ from itertools import zip_longest
+ trees=[]
+ for aa,bb,cc,dd in zip_longest(a,b,c,d):
+  tiny=path(branch('tiny',aa),rules('tiny')[7:]) if aa else 0.
+  cold=path(branch('cold',bb),rules('cold')[9:]) if bb else 0.
+  warm=select(6,np.log1p(900),branch('asym',cc) if cc else 0.,path(branch('fast',dd),rules('fast')[10:11]) if dd else 0.)
+  bulk=path(select(0,1.5,cold,select(0,7.5,0.,warm)),rules('asym')[6:9])
+  trees.append(path(select(8,np.log1p(4/1024),tiny,bulk),rules('tiny')[:6]))
+ return trees
+def second():
+ a=train('tiny',rounds=9,leaves=13)
+ b=train('cold',rounds=8,leaves=13)
+ c=train('asym',rounds=15,leaves=15)
+ d=train('fast',rounds=7,leaves=8)
+ models={'ordered':O,'prior':Model('finalists/prior.bin'),'blend':compact('blend',merge(a,b,c,d)),'asym':compact('asym',merge(a,b,c,[]))}
+ summary(models,[152000,152100],'stage2')
+if __name__=='__main__':second()
 
