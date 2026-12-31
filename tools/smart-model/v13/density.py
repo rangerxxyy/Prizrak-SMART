@@ -49,7 +49,7 @@ if __name__ == "__main__":
         "ordered": O,
         "fallback": base,
         "dense": m,
-        "denoised": recalibrate(m),
+        "denoised": recalibrate(m, "denoised"),
         "light": build(base, True),
     }
     summary(models, [153000, 153100], "stage4")

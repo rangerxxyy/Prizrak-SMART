@@ -1,3 +1,5 @@
+> [Продолжение исследования — Swift и Ramp](MAXIMUM.md) · [Новые измерения](MAXIMUM-RESULTS.md)
+
 # Prizrak-SMART v1.3 · Ordered-60
 
 Экспериментальная ветка. [Таблицы](RESULTS.md) · [Протокол](PROTOCOL.md) · [Бинарник](finalists/ordered-60.bin) · [SHA-256](ordered-freeze.json) · [Итоговый holdout](ordered-holdout.json)
