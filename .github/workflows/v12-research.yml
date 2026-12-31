@@ -17,6 +17,19 @@ jobs:
       - run: pip install numpy==2.4.6 scipy==1.17.1 lightgbm==4.7.0
       - run: python -m compileall -q tools/smart-model
       - run: python tools/smart-model/v12_short_transfer.py /tmp/v12-results
+      - name: Report candidate acceptance
+        run: |
+          cat /tmp/v12-results/report.json
+          python - <<'PY'
+          import json
+          r=json.load(open('/tmp/v12-results/report.json'))
+          print("SYNTHETIC_GATE_PASS:", r.get("synthetic_gate_pass", False))
+          print("CANDIDATE_SHA:", r.get("candidate_sha", "NONE"))
+          for t in r["validation"]:
+              print("AMPLITUDE", t["weights"][0], "PASS", t["pass"])
+              for case,v in t["metrics"].items():
+                  print(case, {k: v["candidate"][k]-v["base"][k] for k in v["base"]}, "flips", v["block_flips"])
+          PY
       - if: always()
         uses: actions/upload-artifact@v4
         with:
