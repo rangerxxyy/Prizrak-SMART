@@ -103,6 +103,11 @@ jobs:
           if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
             python tools/smart-model/v12_idle_residual.py /tmp/v12-results
           fi
+      - name: Train exportable Bulk-Throughput & Stale-History residual
+        run: |
+          if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
+            python tools/smart-model/v12_bulk_stale_residual.py /tmp/v12-results
+          fi
       - name: Conflicting-metrics diagnostic audit
         run: |
           python tools/smart-model/v12_conflict_audit.py /tmp/v12-results
@@ -126,7 +131,7 @@ jobs:
           else
             echo "PairwiseAligned binary not exported; Go parity skipped"
           fi
-          for f in UDP-experimental.bin MultiExpert-experimental.bin; do
+          for f in UDP-experimental.bin MultiExpert-experimental.bin BulkStale-experimental.bin; do
             if test -f "/tmp/v12-results/$f"; then
               d="/tmp/v12-go-parity-$f"
               mkdir -p "$d"

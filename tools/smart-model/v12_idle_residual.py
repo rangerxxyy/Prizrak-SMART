@@ -193,7 +193,7 @@ for depth in (2, 3, 4):
     tree = learner.dump_model()["tree_info"][0]["tree_structure"]
     if "split_index" not in tree:
         continue
-    for amp in (0.005, 0.01, 0.02, 0.04, 0.06):
+    for amp in (0.0005, 0.001, 0.002, 0.003, 0.005, 0.01, 0.02):
         def fn(a, learner=learner, amp=amp):
             return eligible(a) * np.clip(learner.predict(v.T(a)[:, features], num_threads=1), -amp, amp)
 

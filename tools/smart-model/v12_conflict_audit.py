@@ -84,6 +84,7 @@ model_paths = [
     ("v1.1_Balanced", v.root / "balanced/final/Balanced.bin"),
     ("v1.2_PRMC", out / "PRMC-experimental.bin"),
     ("v1.2_PairwiseAligned", out / "PairwiseAligned-experimental.bin"),
+    ("v1.2_BulkStale", out / "BulkStale-experimental.bin"),
     ("v1.2_UDP", out / "UDP-experimental.bin"),
     ("v1.2_MultiExpert", out / "MultiExpert-experimental.bin"),
 ]
