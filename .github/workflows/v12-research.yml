@@ -28,6 +28,9 @@ jobs:
           for t in r["validation"]:
               print("AMPLITUDE", t["weights"][0], "PASS", t["pass"])
               for case,v in t["metrics"].items():
+                  if case == "legacy_validation":
+                      print(case, v)
+                      continue
                   print(case, {k: v["candidate"][k]-v["base"][k] for k in v["base"]}, "flips", v["block_flips"])
           PY
       - if: always()
