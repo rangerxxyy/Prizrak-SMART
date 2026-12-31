@@ -66,12 +66,12 @@ def pairs(x, y, model):
     return D, b[b > 0]
 
 
-def constraints(model, cols, train, legacy):
+def constraints(model, cols, train, legacy, cap=1.0):
     x = np.vstack([train, legacy])
     a = model.matrix(x)[:, cols]
     p = BASE.predict(x)
     # Never expand reference range outside [0,1], reserve half of threshold distance.
-    hi = np.minimum(np.maximum(1 - p, 0), np.where(p < 0.4, (0.4 - p) * 0.5, np.inf))
+    hi = np.minimum(np.maximum(cap - p, 0), np.where(p < 0.4, (0.4 - p) * 0.5, np.inf))
     lo = np.minimum(np.maximum(p, 0), np.where(p >= 0.4, (p - 0.4) * 0.5, np.inf))
     ids = np.arange(len(train), len(x)).reshape(3, -1)[:, :18000].reshape(-1, 25)
     ids = np.take_along_axis(ids, np.argsort(p[ids]), axis=1)
