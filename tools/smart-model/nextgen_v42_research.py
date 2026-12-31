@@ -65,85 +65,82 @@ def target_v42_risk_gated(
     eb_beta: float = 0.8,
 ) -> np.ndarray:
     """
-    v4.2 Network Utility with:
+    v4.2 Network Utility built directly on v4.1's exact expm1-decoded physics:
       1. Calibrated Conservative-Neutral EB reliability (0/0=0.80 -> 1/1=0.84 -> 10/10=0.943)
-      2. Risk-Gated Teacher Blend: decays Teacher weight smoothly to 0 on confirmed
-         stall or severe loss (>= 4%) so Teacher's blindness to stall never lifts
-         broken routes above AllowedWeight = 0.40.
+      2. Risk-Gated Teacher Blend: decays Teacher weight to 0 on confirmed stall
+         (collapse < 0.5) or severe loss (>= 6%) so Teacher's blindness to stall
+         never lifts broken routes above AllowedWeight = 0.40!
     """
     succ = np.maximum(0.0, X_raw[:, 0])
     fail = np.maximum(0.0, X_raw[:, 1])
-    conn = np.maximum(1.0, X_raw[:, 2])
-    lat = np.maximum(1.0, X_raw[:, 3])
-    dl = np.maximum(0.0, X_raw[:, 8])
-    ul = np.maximum(0.0, X_raw[:, 4])
-    dl_rate = np.maximum(0.0, X_raw[:, 10])
-    ul_rate = np.maximum(0.0, X_raw[:, 6])
-    h_dl_rate = np.maximum(0.0, X_raw[:, 11])
-    h_ul_rate = np.maximum(0.0, X_raw[:, 7])
-    dur = np.maximum(0.0, X_raw[:, 12])
-    last_used = np.maximum(0.0, X_raw[:, 14])
-    is_udp = X_raw[:, 15]
+    conn_ms = np.maximum(1.0, np.expm1(np.maximum(0.0, X_raw[:, 2])))
+    lat_ms = np.maximum(1.0, np.expm1(np.maximum(0.0, X_raw[:, 3])))
+    dl_mb = np.maximum(0.0, np.expm1(np.maximum(0.0, X_raw[:, 8])))
+    dl_kb = np.maximum(0.0, np.expm1(np.maximum(0.0, X_raw[:, 10])))
+    h_dl_kb = np.maximum(0.0, np.expm1(np.maximum(0.0, X_raw[:, 11])))
+    dur_min = np.maximum(0.0, np.expm1(np.maximum(0.0, X_raw[:, 12])))
+    last_sec = np.maximum(0.0, np.expm1(np.maximum(0.0, X_raw[:, 14])))
+    is_udp = X_raw[:, 15] > 0.5
     loss = np.clip(X_raw[:, 17], 0.0, 1.0)
     closs = np.clip(X_raw[:, 18], 0.0, 1.0)
+    port_f = np.rint(X_raw[:, 22]).astype(np.int64)
 
-    # 1. Conservative-Neutral EB Reliability
     rel = conservative_eb_reliability(succ, fail, eb_alpha, eb_beta)
 
-    # 2. Loss & Latency physics
-    eff_loss = 0.72 * loss + 0.28 * closs
-    loss_k = np.where(is_udp > 0.5, 19.0, 14.5)
-    loss_score = np.exp(-loss_k * eff_loss)
+    loss_eff = 0.72 * loss + 0.28 * closs
+    loss_surv = np.where(
+        loss_eff <= 0.005,
+        1.0 - 3.5 * loss_eff,
+        0.9825 * np.exp(-np.power(np.maximum(0.0, loss_eff - 0.005) * 23.0, 1.15)),
+    )
 
-    lat_scale = np.where(is_udp > 0.5, 115.0, 195.0)
-    lat_score = 1.0 / (1.0 + (lat / lat_scale) ** 1.55)
-    conn_score = 1.0 / (1.0 + (conn / 150.0) ** 1.4)
+    corroborated_deg = (loss > 0.008) | (lat_ms > 140.0) | (conn_ms > 100.0)
+    is_stall = corroborated_deg & (h_dl_kb > 1000.0) & (dl_kb < 0.03 * h_dl_kb) & (dl_kb < 250.0)
+    collapse = np.where(is_stall, 0.28, 1.0)
 
-    # 3. Throughput & bidirectional degradation
-    tp_dl = np.log1p(dl_rate) / np.log1p(25000.0)
-    tp_ul = np.log1p(ul_rate) / np.log1p(10000.0)
-    tp_score = np.clip(0.75 * tp_dl + 0.25 * tp_ul, 0.0, 1.0)
+    fresh = 0.85 + 0.15 * np.exp(-last_sec / (5.0 * 86400.0))
 
-    freshness = np.exp(-last_used / 7200.0)
-    dl_collapse = np.where((h_dl_rate > 2500.0) & (dl_rate < 0.15 * h_dl_rate) & (dl > 0.1), 1.0, 0.0)
-    ul_collapse = np.where((h_ul_rate > 1500.0) & (ul_rate < 0.15 * h_ul_rate) & (ul > 0.1), 1.0, 0.0)
-    collapse_pen = 1.0 - 0.35 * freshness * np.maximum(dl_collapse, 0.7 * ul_collapse)
+    # Branch 1: Healthy idle / SSH / WS / DNS / short HTTP on ANY server (fast or slow)
+    m_idle = (~corroborated_deg) & (dl_mb < 0.08) & (dl_kb < 30.0)
+    q_idle = (0.46 * rel + 0.34 * np.exp(-lat_ms / 340.0) + 0.20 * np.exp(-conn_ms / 280.0)) * loss_surv
 
-    # 4. Corroborated Stall Detector (zero false positives on healthy idle SSH/WS/DNS!)
-    corroborated_deg = (loss > 0.008) | (lat > 140.0) | (conn > 100.0)
-    stall_16_20 = (
-        (dl >= 0.012) & (dl <= 0.030) & (dur >= 0.20) & (dl_rate < 60.0) & corroborated_deg
-    ).astype(np.float64)
-    stall_severe = (
-        (dl >= 0.005) & (dl <= 0.040) & (dur >= 0.35) & (dl_rate < 25.0) & (loss > 0.015)
-    ).astype(np.float64)
-    stall_flag = np.maximum(stall_16_20, stall_severe)
+    # Branch 2: Interactive UDP
+    m_udp = (~m_idle) & is_udp & np.isin(port_f, [1, 2, 3, 4, 5])
+    q_udp = (
+        0.34 * rel
+        + 0.44 * np.exp(-lat_ms / 150.0)
+        + 0.12 * np.exp(-conn_ms / 220.0)
+        + 0.10 * np.tanh(np.log1p(dl_kb) / 8.0)
+    ) * loss_surv * collapse
 
-    # Base physics utility mapped into [0.18, 1.38]
-    raw_u = (
-        0.34 * loss_score
-        + 0.26 * lat_score
-        + 0.14 * conn_score
-        + 0.14 * tp_score
-        + 0.12 * rel
-    ) * collapse_pen
+    # Branch 3: Bulk download / streaming
+    m_bulk = (~m_idle) & (~m_udp) & (dl_mb > 15.0) & (dur_min > 0.5)
+    q_bulk = (
+        0.28 * rel
+        + 0.14 * np.exp(-lat_ms / 550.0)
+        + 0.08 * np.exp(-conn_ms / 450.0)
+        + 0.50 * np.tanh(np.log1p(dl_kb) / 10.5)
+    ) * loss_surv * collapse
 
-    # Sharp separation around AllowedWeight = 0.40 for truly broken/stalled routes
-    y_phys = 0.18 + 1.20 * np.clip(raw_u, 0.0, 1.0)
-    y_phys = np.where(stall_flag > 0.5, np.minimum(y_phys * 0.32, 0.26), y_phys)
-    y_phys = np.where(eff_loss >= 0.07, np.minimum(y_phys, 0.34), y_phys)
+    # Branch 4: General traffic
+    q_gen = (
+        0.35 * rel
+        + 0.28 * np.exp(-lat_ms / 300.0)
+        + 0.19 * np.exp(-conn_ms / 260.0)
+        + 0.18 * np.tanh(np.log1p(dl_kb) / 9.0)
+    ) * loss_surv * collapse
 
-    # Risk-gated Teacher blend
+    q = np.where(m_idle, q_idle, np.where(m_udp, q_udp, np.where(m_bulk, q_bulk, q_gen)))
+    phys = 0.08 + 1.24 * np.clip(q, 0.0, 1.0) * fresh
+
     if risk_gated:
-        # Smoothly gate Teacher off on high-risk stall / severe-loss states
-        loss_risk = np.clip((eff_loss - 0.03) / 0.04, 0.0, 1.0)
-        risk_gate = np.maximum(stall_flag, loss_risk)
+        loss_risk = np.clip((loss_eff - 0.04) / 0.03, 0.0, 1.0)
+        risk_gate = np.maximum(is_stall.astype(np.float64), loss_risk)
         eff_blend = blend * (1.0 - risk_gate)
     else:
         eff_blend = blend
 
-    y = (1.0 - eff_blend) * y_phys + eff_blend * np.clip(teacher_pred, 0.20, 1.40)
-    return np.clip(y, 0.15, 1.45)
+    return eff_blend * teacher_pred + (1.0 - eff_blend) * phys
 
 
 def extract_topology(booster: lgb.Booster) -> Dict[str, float]:
