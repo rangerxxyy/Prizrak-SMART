@@ -48,6 +48,35 @@ jobs:
           if test -f /tmp/v12-results/peak-probe.json; then
             python tools/smart-model/v12_peak_export.py /tmp/v12-results
           fi
+      - name: Go leaves parity on 100k vectors
+        run: |
+          if test -f /tmp/v12-results/PRMC-experimental.bin; then
+            mkdir -p /tmp/v12-go-parity
+            cp /tmp/v12-results/PRMC-experimental.bin /tmp/v12-go-parity/Model-v12_prmc.bin
+            python tools/smart-model/v12_go_parity_data.py /tmp/v12-go-parity/Model-v12_prmc.bin /tmp/v12-go-parity
+            SMART_NEXTGEN_DIR=/tmp/v12-go-parity SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k
+        run: |
+          cat /tmp/v12-results/report.json
+          python - <<'PY'
+          import json
+          r=json.load(open('/tmp/v12-results/report.json'))
+          print("SYNTHETIC_GATE_PASS:", r.get("synthetic_gate_pass", False))
+          print("CANDIDATE_SHA:", r.get("candidate_sha", "NONE"))
+          for t in r["validation"]:
+              print("AMPLITUDE", t["weights"][0], "PASS", t["pass"])
+              for case,v in t["metrics"].items():
+                  if case == "legacy_validation":
+                      print(case, v)
+                      continue
+                  print(case, {k: v["candidate"][k]-v["base"][k] for k in v["base"]}, "flips", v["block_flips"])
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-results
+          path: /tmp/v12-results
+ -count=1 -v
+          fi
       - name: Report candidate acceptance
         run: |
           cat /tmp/v12-results/report.json
