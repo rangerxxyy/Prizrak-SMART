@@ -93,6 +93,19 @@ jobs:
           if test -f /tmp/v12-results/PRMC-experimental.bin; then
             python tools/smart-model/v12_pairwise_aligned.py /tmp/v12-results
           fi
+      - name: Train exportable UDP-only pairwise Lambda residual
+        run: |
+          if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
+            python tools/smart-model/v12_udp_residual.py /tmp/v12-results
+          fi
+      - name: Train exportable Idle-only pairwise Lambda residual
+        run: |
+          if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
+            python tools/smart-model/v12_idle_residual.py /tmp/v12-results
+          fi
+      - name: Conflicting-metrics diagnostic audit
+        run: |
+          python tools/smart-model/v12_conflict_audit.py /tmp/v12-results
       - name: Go leaves parity on 100k vectors
         if: success()
         run: |
@@ -113,6 +126,16 @@ jobs:
           else
             echo "PairwiseAligned binary not exported; Go parity skipped"
           fi
+          for f in UDP-experimental.bin MultiExpert-experimental.bin; do
+            if test -f "/tmp/v12-results/$f"; then
+              d="/tmp/v12-go-parity-$f"
+              mkdir -p "$d"
+              cp "/tmp/v12-results/$f" "$d/Model-v12_prmc.bin"
+              python tools/smart-model/v12_go_parity_data.py "$d/Model-v12_prmc.bin" "$d"
+              echo "=== Go 100k parity: $f ==="
+              SMART_NEXTGEN_DIR="$d" SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k$' -count=1 -v
+            fi
+          done
       - name: Report candidate acceptance
         if: always()
         continue-on-error: true
