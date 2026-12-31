@@ -17,6 +17,13 @@ jobs:
       - run: pip install numpy==2.4.6 scipy==1.17.1 lightgbm==4.7.0
       - run: python -m compileall -q tools/smart-model
       - run: python tools/smart-model/v12_short_transfer.py /tmp/v12-results
+      - name: Matched transfer counterfactual audit
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_counterfactual.py /tmp/v12-results/counterfactual.json /tmp/v12-results/Candidate.bin
+          else
+            python tools/smart-model/v12_counterfactual.py /tmp/v12-results/counterfactual.json
+          fi
       - name: Report candidate acceptance
         run: |
           cat /tmp/v12-results/report.json
