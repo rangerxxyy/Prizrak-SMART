@@ -35,10 +35,19 @@ def rules(kind):
  if kind=='asym':return bulk+[(6,np.log1p(900),False),(0,7.5,True)]
  if kind=='fast':return bulk+[(6,np.log1p(900),True),(12,np.log1p(2/60),False),(0,7.5,True)]
  return bulk+[(12,np.log1p(6/60),False),(0,7.5,True)]
-def train(kind,objective='robust',rounds=10,leaves=14):
+def train(kind,objective='robust',rounds=10,leaves=14,teacher=O):
  names={'cold':['cold'],'bulk':['bulk','stale','peak','history','balance'],'tiny':['uncertainty','reliability','idle','udp']}['bulk' if kind in ('asym','fast') else kind]
  data=cases(151000,400)
  x=np.vstack([data[n][0] for n in names])
+ if objective=='noise' and kind in ('asym','fast'):
+  rng=np.random.default_rng(151017)
+  extra=[]
+  for gain in [rng.lognormal(.6,.65,len(x)),1+rng.pareto(1.15,len(x)),rng.uniform(4,45,len(x))]:
+   z=x.copy()
+   z[:,10]=np.log1p(np.expm1(x[:,10])*np.maximum(1,gain))
+   z[:,11]=np.maximum(z[:,11],z[:,10])
+   extra.append(z)
+  x=np.vstack([x,*extra])
  t=np.expm1(x[:,12])*60
  s,f=x[:,0],x[:,1]
  rtt=np.expm1(x[:,3]); conn=np.expm1(x[:,2])
@@ -49,10 +58,10 @@ def train(kind,objective='robust',rounds=10,leaves=14):
  else:
   y=.84+.65/(1+t/1.5)-.034*np.log1p(t)-4*x[:,17]
  if kind in ('asym','fast'):y=1.05+.47/(1+t/1.5)-.036*np.log1p(t)-4*x[:,17]
- p=O.predict(x)
+ p=teacher.predict(x)
  eligible=np.logical_and.reduce([(x[:,i]>c)==more for i,c,more in rules(kind)])
  weight=np.ones(len(p))
- if objective=='robust':
+ if objective in ('robust','noise'):
   # Upweight worst groups and under-ranked top routes with bounded influence.
   a=e.ranking(p,y)['regret']; weight+=np.repeat(2*(a>=np.quantile(a,.9)),25)
   weight+=2*(y>np.repeat(np.quantile(y.reshape(-1,25),.88,axis=1),25))
@@ -93,5 +102,5 @@ def second():
  d=train('fast',rounds=7,leaves=8)
  models={'ordered':O,'prior':Model('finalists/prior.bin'),'blend':compact('blend',merge(a,b,c,d)),'asym':compact('asym',merge(a,b,c,[]))}
  summary(models,[152000,152100],'stage2')
-if __name__=='__main__':second()
+
 
