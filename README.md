@@ -2,7 +2,7 @@
 
 Компактная модель LightGBM для автоматического выбора прокси в [Prizrak-Core](https://github.com/rangerxxyy/Prizrak-Core) и совместимых сборках mihomo с поддержкой групп `smart`.
 
-**56 деревьев · 109 КиБ
+**56 деревьев · 109 КиБ**
 
 [Скачать модель](https://github.com/rangerxxyy/Prizrak-SMART/releases/latest/download/Model-SMART.bin) · [Релизы](https://github.com/rangerxxyy/Prizrak-SMART/releases)
 
