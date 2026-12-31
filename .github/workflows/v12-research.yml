@@ -31,6 +31,13 @@ jobs:
           else
             python tools/smart-model/v12_resource_audit.py /tmp/v12-results/resources.json
           fi
+      - name: Attribute speed inversions
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_monotonic_probe.py /tmp/v12-results/inversions.json /tmp/v12-results/Candidate.bin
+          else
+            python tools/smart-model/v12_monotonic_probe.py /tmp/v12-results/inversions.json
+          fi
       - name: Report candidate acceptance
         run: |
           cat /tmp/v12-results/report.json
