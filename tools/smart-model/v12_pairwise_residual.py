@@ -81,7 +81,7 @@ for depth in (2,3,4):
     if "split_index" not in tree: continue
     for amp in (.0025,.005,.01,.02,.04):
         def fn(a,learner=learner,amp=amp):
-            return eligible(a)*np.clip(learner.predict(v.T(a)[:,features],num_threads=1),-amp,amp)
+            base=predict(a)\n            safe=np.abs(base-0.4)>amp\n            return eligible(a)*safe*np.clip(learner.predict(v.T(a)[:,features],num_threads=1),-amp,amp)
         validation=[]
         for seed in (1313001,1313011,1313021):
             a,b=cohort(seed); p=predict(a); validation.append(metrics(p,p+fn(a),b))
