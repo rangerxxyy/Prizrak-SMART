@@ -202,6 +202,7 @@ jobs:
             --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v44_summary.txt
 
       - name: Go 100k Parity & Isolated Subprocess Memory (v4.4 Family)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v44
@@ -210,11 +211,37 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenV44IsolatedMemory" | tee /tmp/smart-nextgen/go_v44_parity_mem.txt
 
       - name: Go Benchmarks (v4.4 Family, 5 runs)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
         run: |
           set -o pipefail
           go test -bench=BenchmarkNextGenV44Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_v44_bench.txt
+
+      - name: Run NextGen v4.5 Deep Network Intelligence & Robust Huber Pipeline
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v45_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --v41-lite /tmp/smart-nextgen/Model-v41_lite.bin \
+            --v43-lite56 /tmp/smart-nextgen/Model-v43_lite56.bin \
+            --v44-balanced80 /tmp/smart-nextgen/Model-v44_balanced80.bin \
+            --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v45_summary.txt
+
+      - name: Go 100k Parity & Isolated Subprocess Memory (v4.5 Family)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v45
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenV45IsolatedMemory" | tee /tmp/smart-nextgen/go_v45_parity_mem.txt
+
+      - name: Go Benchmarks (v4.5 Family, 5 runs)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+        run: |
+          set -o pipefail
+          go test -bench=BenchmarkNextGenV45Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_v45_bench.txt
 
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
@@ -229,6 +256,7 @@ jobs:
             /tmp/smart-nextgen/Model-v42_*.bin
             /tmp/smart-nextgen/Model-v43_*.bin
             /tmp/smart-nextgen/Model-v44_*.bin
+            /tmp/smart-nextgen/Model-v45_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/v3_report.json
@@ -238,6 +266,7 @@ jobs:
             /tmp/smart-nextgen/v42_report.json
             /tmp/smart-nextgen/v43_report.json
             /tmp/smart-nextgen/v44_report.json
+            /tmp/smart-nextgen/v45_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
             /tmp/smart-nextgen/v3_summary.txt
             /tmp/smart-nextgen/v31_audit_summary.txt
@@ -246,6 +275,7 @@ jobs:
             /tmp/smart-nextgen/v42_summary.txt
             /tmp/smart-nextgen/v43_summary.txt
             /tmp/smart-nextgen/v44_summary.txt
+            /tmp/smart-nextgen/v45_summary.txt
             /tmp/smart-nextgen/go_parity_100k.txt
             /tmp/smart-nextgen/go_v3_parity_100k.txt
             /tmp/smart-nextgen/go_v31_parity_100k.txt
@@ -257,6 +287,8 @@ jobs:
             /tmp/smart-nextgen/go_v43_bench.txt
             /tmp/smart-nextgen/go_v44_parity_mem.txt
             /tmp/smart-nextgen/go_v44_bench.txt
+            /tmp/smart-nextgen/go_v45_parity_mem.txt
+            /tmp/smart-nextgen/go_v45_bench.txt
             /tmp/smart-nextgen/go_bench.txt
             /tmp/smart-nextgen/env_versions.txt
             /tmp/smart-nextgen/sha256sums.txt
