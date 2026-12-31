@@ -10,6 +10,11 @@ on:
         description: "Random seed"
         required: false
         default: "42"
+      run_legacy:
+        description: "Also run legacy v2/v3/v3.1/v4 pipelines"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,6 +45,7 @@ jobs:
             "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model-large.bin"
 
       - name: Run NextGen ML Research & Optimization
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           python3 tools/smart-model/nextgen_research.py \
@@ -48,6 +54,7 @@ jobs:
             --seed "${{ github.event.inputs.seed || '42' }}" | tee /tmp/smart-nextgen/nextgen_summary.txt
 
       - name: Go 100k Parity & Memory Load Tests
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
         run: |
@@ -55,6 +62,7 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenMemoryAndLoad" | tee /tmp/smart-nextgen/go_parity_100k.txt
 
       - name: Go Benchmarks (5 runs)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
         run: |
@@ -62,6 +70,7 @@ jobs:
           go test -bench=BenchmarkNextGenInference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_bench.txt
 
       - name: Run NextGen v3 ML Research & Optimization
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           python3 tools/smart-model/nextgen_v3_research.py \
@@ -71,6 +80,7 @@ jobs:
             --seed "${{ github.event.inputs.seed || '42' }}" | tee /tmp/smart-nextgen/v3_summary.txt
 
       - name: Go 100k Parity (v3) & Memory Load Tests
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v3
@@ -79,6 +89,7 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v3_parity_100k.txt
 
       - name: Run NextGen v3.1 12-Point Critical Audit & Calibrated Retraining
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           python3 tools/smart-model/nextgen_v3_audit.py \
@@ -88,6 +99,7 @@ jobs:
             --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v31_audit_summary.txt
 
       - name: Go 100k Parity (v3.1 Lite)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v31
@@ -96,6 +108,7 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v31_parity_100k.txt
 
       - name: Run NextGen v4 Advanced Network Intelligence Pipeline
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           python3 tools/smart-model/nextgen_v4_research.py \
@@ -103,6 +116,7 @@ jobs:
             --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v4_summary.txt
 
       - name: Go 100k Parity (v4 Lite/Balanced/Quality)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v4

@@ -346,7 +346,7 @@ def main():
     # 2. Cold-start EB Prior comparison (Item 7)
     opt_a, opt_b = estimate_eb_prior(X_tr_raw)
     cons_a, cons_b = 3.2, 0.8
-    probe_pairs = [(0, 0), (1, 1), (10, 10), (0, 1), (1, 2), (2, 5), (100, 100)]
+    probe_pairs = [(0, 0), (1, 0), (10, 0), (0, 1), (1, 1), (2, 3), (100, 0)]
     eb_audit = {}
     for name, a, b in [("optimistic_eb_v41", opt_a, opt_b), ("conservative_eb_v42", cons_a, cons_b)]:
         eb_audit[name] = {
