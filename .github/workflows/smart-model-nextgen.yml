@@ -323,11 +323,13 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v48_parity_100k.txt
 
       - name: Run Expanded Linux tc/netem Physical Suite (16 profiles x 30 = 480 runs)
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           sudo bash tools/smart-model/tc_netem_bench.sh /tmp/smart-nextgen/tc_netem_v49.csv 30 | tee /tmp/smart-nextgen/tc_netem_v49_log.txt
 
       - name: Run NextGen v4.9 Throughput Intelligence 2.0 & Physical Validation
+        if: ${{ inputs.run_legacy == true }}
         run: |
           set -o pipefail
           python3 tools/smart-model/nextgen_v49_research.py \
@@ -337,12 +339,34 @@ jobs:
             --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v49_summary.txt
 
       - name: Go 100k Parity (v4.9 Family)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v49
         run: |
           set -o pipefail
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v49_parity_100k.txt
+
+      - name: Run Fixed Adaptive-Payload Linux tc/netem Suite (480 runs)
+        run: |
+          set -o pipefail
+          sudo bash tools/smart-model/tc_netem_bench.sh /tmp/smart-nextgen/tc_netem_v491.csv 30 | tee /tmp/smart-nextgen/tc_netem_v491_log.txt
+
+      - name: Run NextGen v4.9.1 2x2 Factorial Ablation (vol_conf vs fail_mult)
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v491_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --tc-csv /tmp/smart-nextgen/tc_netem_v491.csv \
+            --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v491_summary.txt
+
+      - name: Go 100k Parity (v4.9.1 Family)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v491
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v491_parity_100k.txt
 
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
@@ -362,17 +386,23 @@ jobs:
             /tmp/smart-nextgen/Model-v47_*.bin
             /tmp/smart-nextgen/Model-v48_*.bin
             /tmp/smart-nextgen/Model-v49_*.bin
+            /tmp/smart-nextgen/Model-v491_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/tc_netem_real_210.csv
             /tmp/smart-nextgen/tc_netem_log.txt
             /tmp/smart-nextgen/tc_netem_v49.csv
             /tmp/smart-nextgen/tc_netem_v49_log.txt
+            /tmp/smart-nextgen/tc_netem_v491.csv
+            /tmp/smart-nextgen/tc_netem_v491_log.txt
             /tmp/smart-nextgen/v48_report.json
             /tmp/smart-nextgen/v49_report.json
+            /tmp/smart-nextgen/v491_report.json
             /tmp/smart-nextgen/v48_summary.txt
             /tmp/smart-nextgen/v49_summary.txt
+            /tmp/smart-nextgen/v491_summary.txt
             /tmp/smart-nextgen/go_v48_parity_100k.txt
             /tmp/smart-nextgen/go_v49_parity_100k.txt
+            /tmp/smart-nextgen/go_v491_parity_100k.txt
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/v3_report.json
             /tmp/smart-nextgen/v31_audit_report.json

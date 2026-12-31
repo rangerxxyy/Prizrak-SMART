@@ -52,6 +52,8 @@ func TestNextGenParity100k(t *testing.T) {
 		parityFileName = "parity_v48_100k.bin"
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v49" {
 		parityFileName = "parity_v49_100k.bin"
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v491" {
+		parityFileName = "parity_v491_100k.bin"
 	}
 	f, err := os.Open(filepath.Join(dir, parityFileName))
 	if err != nil {
@@ -100,6 +102,8 @@ func TestNextGenParity100k(t *testing.T) {
 		modelNames = []string{"v48_lite", "v48_balanced", "v48_quality"}
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v49" {
 		modelNames = []string{"v49_lite", "v49_balanced", "v49_quality"}
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v491" {
+		modelNames = []string{"v491_lite", "v491_balanced", "v491_quality"}
 	}
 	for _, mname := range modelNames {
 		want := make([]float64, int(nVec))
