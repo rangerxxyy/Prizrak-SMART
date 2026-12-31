@@ -66,7 +66,7 @@ jobs:
         with:
           name: smart-model-nextgen-results
           path: |
-            /tmp/smart-nextgen/Model-nextgen-*.bin
+            /tmp/smart-nextgen/Model-nextgen_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
