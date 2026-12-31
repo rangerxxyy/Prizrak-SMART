@@ -2,18 +2,23 @@ from cohorts import group
 from evaluate import BASE, Model, Path, json, np, run, sha, stats
 
 
-def verify():
+def verify(prefix="", seed=139000):
     models = {}
-    for k, h in json.loads(Path("freeze.json").read_text()).items():
+    for k, h in json.loads(Path(prefix + "freeze.json").read_text()).items():
         m = Model("finalists/" + k + ".bin")
         assert sha(m.path) == h and m.tf.raw_block == BASE.tf.raw_block
         assert m.trees[:59] == BASE.trees[:59] and len(m.trees) == 60
         models[k] = m
-    observed = run(models, [139000, 139100, 139200])
-    expected = json.loads(Path("holdout.json").read_text())
+    observed = run(models, [seed, seed + 100, seed + 200])
+    expected = json.loads(Path(prefix + "holdout.json").read_text())
     for k, series in observed.items():
         for s, row in series.items():
             assert not any(row["flips"]) and not row["veto"]
+            if prefix:
+                assert (
+                    row["counter"]["speed"]["down"]
+                    <= expected["v12"][s]["counter"]["speed"]["down"]
+                )
             for task, v in row["scores"].items():
                 for metric, score in v.items():
                     np.testing.assert_allclose(
@@ -34,3 +39,4 @@ def verify():
 
 if __name__ == "__main__":
     verify()
+    verify("ordered-", 149000)

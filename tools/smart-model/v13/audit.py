@@ -49,7 +49,9 @@ def stress():
         batches.append(x)
     z = np.vstack(batches)
     p = BASE.predict(z)
-    for k in json.loads(Path("freeze.json").read_text()):
+    for k in json.loads(Path("freeze.json").read_text()) | json.loads(
+        Path("ordered-freeze.json").read_text()
+    ):
         m = Model("finalists/" + k + ".bin")
         q = m.predict(z)
         r = {

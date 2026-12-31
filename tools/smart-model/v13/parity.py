@@ -9,7 +9,10 @@ from pathlib import Path
 from cohorts import Model, sha
 
 root = Path(__file__).resolve().parents[3]
-for k, h in json.loads(Path("freeze.json").read_text()).items():
+for k, h in (
+    json.loads(Path("freeze.json").read_text())
+    | json.loads(Path("ordered-freeze.json").read_text())
+).items():
     p = Path("finalists") / (k + ".bin")
     assert sha(p) == h and p.stat().st_size <= 112640 and Model(p).m.num_trees() == 60
     with tempfile.TemporaryDirectory() as d:

@@ -1,6 +1,6 @@
 """Scenario-wise bootstrap confidence intervals for SMART ranking metrics.
 
-Diagnostic only. Resamples paired (score, target) rows and reports uncertainty;
+Diagnostic only. Resamples whole 25-route groups and reports uncertainty;
 it does not alter model parameters or select a release candidate.
 """
 import json,sys
@@ -18,10 +18,13 @@ for i,case in enumerate(("short","cold_history","burst","idle","high_rtt","degra
     scores=model.predict(v.T(x),num_threads=1)
     names=("pair","ndcg","regret")
     samples={k:[] for k in names}
+    metrics=v.ranking(scores,y)
+    groups=len(metrics["ndcg"])
+    assert groups*25==len(y)
     for _ in range(200):
-        ix=rng.integers(0,len(y),size=len(y))
-        metrics=v.ranking(scores[ix],y[ix])
-        for k in names:samples[k].append(float(np.mean(metrics[k])))
+        ix=rng.integers(0,groups,size=groups)
+
+        for k in names:samples[k].append(float(np.mean(metrics[k][ix])))
     report["scenarios"][case]={k:{
         "mean":float(np.mean(vals)),
         "ci95_low":float(np.quantile(vals,.025)),

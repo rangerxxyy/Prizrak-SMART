@@ -196,5 +196,88 @@
       0.4185913684643552,
       0.4185913684643552
     ]
+  },
+  "ordered-60": {
+    "stress_flips": 0,
+    "stress_rows": 60000,
+    "non_dns_udp_changed": 0,
+    "replay": {
+      "2324001": {
+        "delta": {
+          "ndcg": 0.18796968073295606,
+          "regret": -0.09624940775729386,
+          "pair": 0.08092562190522191
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324011": {
+        "delta": {
+          "ndcg": 0.18446140549234932,
+          "regret": -0.09083088643789183,
+          "pair": 0.07948784464227887
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324021": {
+        "delta": {
+          "ndcg": 0.18327504582885568,
+          "regret": -0.09707105319725969,
+          "pair": 0.0790618560647625
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      }
+    },
+    "boundary": {
+      "age": {
+        "max_added": 0.0,
+        "base_max": 0.0,
+        "candidate_max": 0.0
+      },
+      "loss": {
+        "max_added": 0.0797403200000002,
+        "base_max": 0.0050000000000000044,
+        "candidate_max": 0.08474032000000009
+      },
+      "success": {
+        "max_added": 0.0797403200000002,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.25285810082058136
+      },
+      "failure": {
+        "max_added": 0.0797403200000002,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.25285810082058136
+      }
+    },
+    "bulk_tcp_fast_vs_low_rtt_slow": [
+      -0.24012376350170395,
+      -0.24012376350170395
+    ],
+    "tcp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4102162059711017,
+      0.4899565259711017
+    ],
+    "udp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4959299319790145,
+      0.4959299319790145
+    ],
+    "cold_history_healthy_vs_stale_degraded": [
+      -0.07951628257281307,
+      -0.07951628257281307
+    ],
+    "idle_low_rtt_vs_high_rtt": [
+      0.31232417309767213,
+      0.31232417309767213
+    ],
+    "udp_dns_low_rtt_vs_high_rtt": [
+      0.4185913684643552,
+      0.4185913684643552
+    ]
   }
 }
