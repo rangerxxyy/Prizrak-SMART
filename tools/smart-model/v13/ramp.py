@@ -2,11 +2,11 @@ from maximum import O,np,compact,summary,train,merge,Model,scaled,gate
 from density import fallback
 from robust import recalibrate
 from shift import probe,save
-def fit():
+def fit(fast=False):
  base=fallback()
- a=train('tiny',rounds=8,leaves=13,teacher=base)
- b=train('cold',rounds=7,leaves=13,teacher=base)
- c=train('ramp','noise',rounds=15,leaves=20,teacher=base)
+ a=train('tiny',rounds=7 if fast else 8,leaves=18 if fast else 13,teacher=base)
+ b=train('cold',rounds=6 if fast else 7,leaves=17 if fast else 13,teacher=base)
+ c=train('ramp','noise',rounds=8 if fast else 15,leaves=30 if fast else 20,teacher=base)
  d=train('fast','noise',rounds=6,leaves=9,teacher=base)
  # The common gate must only relax for asymmetric bulk traffic.
  trees=merge(a,b,c,d)
@@ -23,15 +23,15 @@ def fit():
     if j==6:return j,w,u,gate(v,limits) if v!=0. else v
     return j,w,inner(u),inner(v)
    return i,c,l,inner(r)
-  bound=.003+.005*((k*7)%15)/14
+  bound=.003+.005*((k*7)%len(trees))/(len(trees)-1)
   if i in (17,18):c=bound if i==17 else bound*1.2
   return i,c,adjust(l,k),adjust(r,k)
  trees=[adjust(t,k) for k,t in enumerate(trees)]
- return recalibrate(compact('ramp-raw',trees,base),'ramp')
+ return recalibrate(compact('ramp-raw',trees,base),'swift' if fast else 'ramp')
 if __name__=='__main__':
- m=fit()
- summary({'ramp':m},[153000,153100],'stage6')
- r=probe({'ramp':m},153100)
- save('ramp-shift.json',r)
- print(r['ramp'])
+ m=fit(True)
+ summary({'swift':m},[153000,153100],'stage7')
+ r=probe({'swift':m},153100)
+ save('swift-shift.json',r)
+ print(r['swift'])
 
