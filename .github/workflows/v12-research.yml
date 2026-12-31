@@ -65,6 +65,7 @@ jobs:
           fi
       - name: Report candidate acceptance
         if: always()
+        continue-on-error: true
         run: |
           if test -f /tmp/v12-results/report.json; then
             cat /tmp/v12-results/report.json
