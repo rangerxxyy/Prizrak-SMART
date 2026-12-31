@@ -91,7 +91,7 @@ func TestStage2PythonGoParity(t *testing.T) {
 				}
 			}
 		}
-		t.Logf("PARITY OK %-18s trees=%3d max_abs_err=%.8f", mname, ens.NTrees(), maxAbsErr)
+		t.Logf("PARITY OK %-18s trees=%3d max_abs_err=%.8f", mname, ens.NEstimators(), maxAbsErr)
 	}
 }
 
@@ -133,7 +133,7 @@ func TestStage2LoadMemoryAndSize(t *testing.T) {
 			heapDelta = int64(after.HeapAlloc - before.HeapAlloc)
 		}
 		t.Logf("LOAD %-18s file=%.2fMiB trees=%3d load=%v heap_delta=%.2fMiB",
-			m.name, float64(st.Size())/(1024*1024), ens.NTrees(), loadDur, float64(heapDelta)/(1024*1024))
+			m.name, float64(st.Size())/(1024*1024), ens.NEstimators(), loadDur, float64(heapDelta)/(1024*1024))
 		runtime.KeepAlive(ens)
 	}
 }

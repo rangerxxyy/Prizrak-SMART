@@ -55,12 +55,14 @@ jobs:
         env:
           SMART_STAGE2_DIR: /tmp/smart-stage2
         run: |
+          set -o pipefail
           go test -v ./component/smart/lightgbm -run "TestStage2PythonGoParity|TestStage2LoadMemoryAndSize" | tee /tmp/smart-stage2/go_parity_and_mem.txt
 
       - name: Go Benchmarks (5 runs)
         env:
           SMART_STAGE2_DIR: /tmp/smart-stage2
         run: |
+          set -o pipefail
           go test -bench=BenchmarkStage2Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-stage2/go_bench.txt
 
       - name: Upload Stage 2 Artifacts
