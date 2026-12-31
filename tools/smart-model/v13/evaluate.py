@@ -1,18 +1,19 @@
+import sys
+
 from cohorts import (
     BASE,
-    Model,
     SOURCES,
-    source,
-    e,
-    np,
-    save,
-    sha,
+    Model,
     Path,
     cases,
     cf,
+    e,
     json,
+    np,
+    save,
+    sha,
+    source,
 )
-import sys
 
 
 def stats(delta):
@@ -28,14 +29,14 @@ def stats(delta):
             if np.ptp(d) > 0
             else 1.0
         )
-        r[k] = dict(
-            groups=len(d),
-            gain=d.mean(),
-            ci=np.quantile(bs, [0.025, 0.975]),
-            worst=d.min(),
-            fraction_worse=(d < 0).mean(),
-            p=p,
-        )
+        r[k] = {
+            "groups": len(d),
+            "gain": d.mean(),
+            "ci": np.quantile(bs, [0.025, 0.975]),
+            "worst": d.min(),
+            "fraction_worse": (d < 0).mean(),
+            "p": p,
+        }
     high = 0
     for i, k in enumerate(sorted(r, key=lambda k: r[k]["p"])):
         high = max(high, min(1.0, (len(r) - i) * r[k]["p"]))
@@ -60,17 +61,17 @@ def run(models, seeds, details=False):
         for k, m in models.items():
             p = m.predict(z)
             d, per = calc(p[: len(x)])
-            row = dict(
-                legacy=d,
-                veto=e.guard(old, d),
-                flips=[
+            row = {
+                "legacy": d,
+                "veto": e.guard(old, d),
+                "flips": [
                     int(((ref < 0.4) & (p >= 0.4)).sum()),
                     int(((ref >= 0.4) & (p < 0.4)).sum()),
                 ],
-                span=[p.min(), p.max()],
-                scores={},
-                counter={},
-            )
+                "span": [p.min(), p.max()],
+                "scores": {},
+                "counter": {},
+            }
             if details and "cost" not in result[k]:
                 result[k]["cost"] = m.cost(z)
             per = {"legacy." + a: v for a, v in per.items()}
@@ -91,12 +92,12 @@ def run(models, seeds, details=False):
                 n = len(a)
                 change = p[j + n : j + 2 * n] - p[j : j + n]
                 j += 2 * n
-                row["counter"][name] = dict(
-                    down=(change < 0).mean(),
-                    up=(change > 0).mean(),
-                    mae=abs(change).mean(),
-                    worst=abs(change).max(),
-                )
+                row["counter"][name] = {
+                    "down": (change < 0).mean(),
+                    "up": (change > 0).mean(),
+                    "mae": abs(change).mean(),
+                    "worst": abs(change).max(),
+                }
             assert j == len(z)
             result[k][str(s)] = row
             for a, v in per.items():

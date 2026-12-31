@@ -1,11 +1,13 @@
 """One-shot squared hinge active set and constrained alternatives."""
 
-from cohorts import BASE, Model, cases, e, save, sha, tasks
-import numpy as np
-from scipy import sparse as sp
-from scipy.optimize import minimize, linprog
-import osqp, re
 from pathlib import Path
+
+import numpy as np
+import osqp
+from scipy import sparse as sp
+from scipy.optimize import linprog, minimize
+
+from cohorts import BASE, Model, cases, e, save, sha, tasks
 
 out = Path("out")
 out.mkdir(exist_ok=True)
@@ -51,7 +53,7 @@ def directions(G):
     mg = simple(lambda v: v @ v)
     ca = simple(lambda v: avg @ v + 0.5 * np.linalg.norm(avg) * np.linalg.norm(v))
     ca = avg + 0.5 * np.linalg.norm(avg) * ca / max(np.linalg.norm(ca), 1e-12)
-    return unit, dict(mean=avg, pcgrad=pc.mean(0), mgda=mg, cagrad=ca)
+    return unit, {"mean": avg, "pcgrad": pc.mean(0), "mgda": mg, "cagrad": ca}
 
 
 def pairs(x, y, model):
@@ -120,8 +122,8 @@ def solve(H, g, C, h, mode="qp", limit=0.045):
                     method="SLSQP",
                     constraints={
                         "type": "ineq",
-                        "fun": lambda z: b - A @ z,
-                        "jac": lambda z: -A,
+                        "fun": lambda z, b=b, A=A: b - A @ z,
+                        "jac": lambda z, A=A: -A,
                     },
                     tol=1e-11,
                 )
@@ -159,14 +161,14 @@ def fit(model, tag, eligible=None):
     U, dirs = directions(G)
     H = Q.mean(0) + 0.003 * I
     g = G.mean(0)
-    report = dict(
-        tasks=tasks,
-        cols=cols,
-        cosine=U @ U.T,
-        legacy_rank=np.linalg.matrix_rank((L.T @ L).toarray()),
-        counts=[len(b) for D, b in pair],
-        methods={},
-    )
+    report = {
+        "tasks": tasks,
+        "cols": cols,
+        "cosine": U @ U.T,
+        "legacy_rank": np.linalg.matrix_rank((L.T @ L).toarray()),
+        "counts": [len(b) for D, b in pair],
+        "methods": {},
+    }
 
     def trial(name, d):
         m = export(model, cols, d, tag + "-" + name)
@@ -180,13 +182,13 @@ def fit(model, tag, eligible=None):
             )
             < 1e-10
         )
-        report["methods"][name] = dict(
-            sha=sha(m.path),
-            norm=np.linalg.norm(d),
-            changed=np.count_nonzero(d),
-            max_violation=max(0.0, np.max(C @ d - h, initial=0)),
-            gain=-G @ d - 0.5 * np.einsum("i,kij,j->k", d, Q, d),
-        )
+        report["methods"][name] = {
+            "sha": sha(m.path),
+            "norm": np.linalg.norm(d),
+            "changed": np.count_nonzero(d),
+            "max_violation": max(0.0, np.max(C @ d - h, initial=0)),
+            "gain": -G @ d - 0.5 * np.einsum("i,kij,j->k", d, Q, d),
+        }
         print(tag, name, round(np.linalg.norm(d), 6), flush=True)
 
     for mode in ("qp", "lp", "l1"):

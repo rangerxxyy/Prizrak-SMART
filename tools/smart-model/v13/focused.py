@@ -1,18 +1,20 @@
-from residual import assemble, gate, levels
+import itertools
+
 from optimize import (
-    pairs,
     BASE,
-    solve,
-    constraints,
-    export,
-    e,
-    np,
-    sp,
-    save,
     cases,
-    tasks,
+    constraints,
+    e,
+    export,
+    np,
+    pairs,
+    save,
     sha,
+    solve,
+    sp,
+    tasks,
 )
+from residual import assemble, gate, levels
 
 
 def focused(prune=False, volume=0.125):
@@ -87,7 +89,7 @@ def experiment(prune, joint=False, decay=False):
     assert n == 2 * a + 3 * b
     edges = np.cumsum([0, a, b, b, b, a])
     I = np.eye(n)
-    B = np.vstack([np.diff(I[l:r], axis=0) for l, r in zip(edges, edges[1:])])
+    B = np.vstack([np.diff(I[l:r], axis=0) for l, r in itertools.pairwise(edges)])
     end = I[edges[2:5] - 1]
     C = sp.vstack([C, B, -B, end, -end], format="csr")
     h = np.r_[h, np.zeros(len(B)), np.full(len(B), 0.025), np.zeros(6)]
@@ -116,7 +118,11 @@ def experiment(prune, joint=False, decay=False):
             )
             < 1e-10
         )
-        result[name] = dict(weights=d, sha=sha(model.path), violation=np.max(C @ d - h))
+        result[name] = {
+            "weights": d,
+            "sha": sha(model.path),
+            "violation": np.max(C @ d - h),
+        }
     save(tag + ".json", result)
 
 

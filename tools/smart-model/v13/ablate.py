@@ -1,4 +1,4 @@
-from evaluate import run, save, json, Path, sha, Model
+from evaluate import Model, Path, json, run, save, sha
 
 models = {}
 for k, h in json.loads(Path("ablations.json").read_text()).items():

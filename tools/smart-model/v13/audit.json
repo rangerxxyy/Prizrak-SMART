@@ -1,0 +1,200 @@
+{
+  "split_count": [
+    104,
+    52,
+    88,
+    123,
+    9,
+    4,
+    92,
+    0,
+    20,
+    12,
+    178,
+    1,
+    32,
+    1,
+    67,
+    4,
+    4,
+    182,
+    90,
+    0,
+    0,
+    0,
+    36,
+    3,
+    41,
+    19,
+    0,
+    0,
+    0,
+    0
+  ],
+  "decay-60": {
+    "stress_flips": 0,
+    "stress_rows": 60000,
+    "non_dns_udp_changed": 0,
+    "replay": {
+      "2324001": {
+        "delta": {
+          "ndcg": 0.18774553250675322,
+          "regret": -0.0952063018493532,
+          "pair": 0.0809322095205052
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324011": {
+        "delta": {
+          "ndcg": 0.18430311473120128,
+          "regret": -0.08973207384961257,
+          "pair": 0.07950629599371081
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324021": {
+        "delta": {
+          "ndcg": 0.1832698912523295,
+          "regret": -0.09698131159832417,
+          "pair": 0.07908770595563462
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      }
+    },
+    "boundary": {
+      "age": {
+        "max_added": 5.02095476306863e-10,
+        "base_max": 0.0,
+        "candidate_max": 5.02095476306863e-10
+      },
+      "loss": {
+        "max_added": 0.07974031831783535,
+        "base_max": 0.0050000000000000044,
+        "candidate_max": 0.08474031831783535
+      },
+      "success": {
+        "max_added": 0.07974031831783535,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.25285809859979824
+      },
+      "failure": {
+        "max_added": 0.07974031831783535,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.25285809859979824
+      }
+    },
+    "bulk_tcp_fast_vs_low_rtt_slow": [
+      -0.24012376350170395,
+      -0.24012376350170395
+    ],
+    "tcp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4102162059711017,
+      0.4899565240123605
+    ],
+    "udp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4959299319790145,
+      0.4959299319790145
+    ],
+    "cold_history_healthy_vs_stale_degraded": [
+      -0.07951628257281307,
+      -0.07951628257281307
+    ],
+    "idle_low_rtt_vs_high_rtt": [
+      0.31232417309767213,
+      0.31232417309767213
+    ],
+    "udp_dns_low_rtt_vs_high_rtt": [
+      0.4185913684643552,
+      0.4185913684643552
+    ]
+  },
+  "trim-60": {
+    "stress_flips": 0,
+    "stress_rows": 60000,
+    "non_dns_udp_changed": 0,
+    "replay": {
+      "2324001": {
+        "delta": {
+          "ndcg": 0.18211995039676784,
+          "regret": -0.10095261684019072,
+          "pair": 0.0804058766135474
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324011": {
+        "delta": {
+          "ndcg": 0.17859019580628813,
+          "regret": -0.09473345538495193,
+          "pair": 0.07883603123703234
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      },
+      "2324021": {
+        "delta": {
+          "ndcg": 0.17800378349711748,
+          "regret": -0.10325972665014901,
+          "pair": 0.0783697164614454
+        },
+        "flips": 0,
+        "legacy_veto": [],
+        "legacy_flips": 0
+      }
+    },
+    "boundary": {
+      "age": {
+        "max_added": 2.1185941889712012e-11,
+        "base_max": 0.0,
+        "candidate_max": 2.1185941889712012e-11
+      },
+      "loss": {
+        "max_added": 0.07974031601491527,
+        "base_max": 0.0050000000000000044,
+        "candidate_max": 0.08474031601491527
+      },
+      "success": {
+        "max_added": 0.07974031601491527,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.2528580968354964
+      },
+      "failure": {
+        "max_added": 0.07974031601491527,
+        "base_max": 0.17311778082058116,
+        "candidate_max": 0.2528580968354964
+      }
+    },
+    "bulk_tcp_fast_vs_low_rtt_slow": [
+      -0.24012376350170395,
+      -0.24012376350170395
+    ],
+    "tcp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4102162059711017,
+      0.485216205220449
+    ],
+    "udp_clean_high_rtt_vs_lossy_low_rtt": [
+      0.4959299319790145,
+      0.4959299319790145
+    ],
+    "cold_history_healthy_vs_stale_degraded": [
+      -0.07951628257281307,
+      -0.07951628257281307
+    ],
+    "idle_low_rtt_vs_high_rtt": [
+      0.31232417309767213,
+      0.31232417309767213
+    ],
+    "udp_dns_low_rtt_vs_high_rtt": [
+      0.4185913684643552,
+      0.4185913684643552
+    ]
+  }
+}

@@ -1,7 +1,9 @@
 """Compile the sum of two trees using interval propagation, no runtime gate."""
 
-from optimize import BASE, e, np, re, write, out
+import re
+
 from cohorts import Model
+from optimize import BASE, e, np, out, write
 
 
 def fuse(model, target):

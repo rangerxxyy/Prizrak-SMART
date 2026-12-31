@@ -1,10 +1,13 @@
 """Matched route groups. Units are KiB/s, MiB, milliseconds and minutes."""
 
+import hashlib
+import json
+import sys
 from pathlib import Path
-import sys, json, hashlib
+
+import lightgbm as lgb
 import numpy as np
 from scipy import sparse
-import lightgbm as lgb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import evolution as e
@@ -63,14 +66,14 @@ class Model:
             for t in self.trees
         ]
         comparisons = self.matrix(x) @ np.concatenate(levels)
-        return dict(
-            sha=sha(self.path),
-            bytes=self.path.stat().st_size,
-            trees=len(levels),
-            leaves=int(self.offset[-1]),
-            mean_comparisons=float(comparisons.mean()),
-            max_path_bound=sum(map(max, levels)),
-        )
+        return {
+            "sha": sha(self.path),
+            "bytes": self.path.stat().st_size,
+            "trees": len(levels),
+            "leaves": int(self.offset[-1]),
+            "mean_comparisons": float(comparisons.mean()),
+            "max_path_bound": sum(map(max, levels)),
+        }
 
 
 def source(name):
@@ -145,7 +148,7 @@ def group(seed, name, g=80):
         age.fill(0)
     rtt = np.maximum(1, np.round(rtt))
     # Current connection includes handshake and request/response. Minimum resolution 1 ms.
-    seconds = np.ceil((connect + rtt + 1000 * dl / rate)) / 1000
+    seconds = np.ceil(connect + rtt + 1000 * dl / rate) / 1000
     if idle:
         seconds += repeated(1, 60) if not udp else repeated(0.02, 0.2)
     past = success > 1

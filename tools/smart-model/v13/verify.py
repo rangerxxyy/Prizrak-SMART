@@ -1,5 +1,5 @@
-from evaluate import run, BASE, Model, Path, json, sha, np, stats
 from cohorts import group
+from evaluate import BASE, Model, Path, json, np, run, sha, stats
 
 
 def verify():

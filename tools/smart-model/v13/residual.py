@@ -1,4 +1,6 @@
-from optimize import BASE, fit, write, out, e, np, re
+import re
+
+from optimize import BASE, e, fit, np, out, write
 
 
 def levels(i, edges):

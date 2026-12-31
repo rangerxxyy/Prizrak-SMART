@@ -1,5 +1,6 @@
-from cohorts import Path, sha, save, tasks, json
 from shutil import copyfile
+
+from cohorts import Path, json, save, sha, tasks
 
 d = Path("finalists")
 d.mkdir(exist_ok=True)

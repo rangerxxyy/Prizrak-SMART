@@ -1,6 +1,12 @@
-import os, subprocess, sys, json, shutil, tempfile
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-from cohorts import sha, Model
+
+from cohorts import Model, sha
 
 root = Path(__file__).resolve().parents[3]
 for k, h in json.loads(Path("freeze.json").read_text()).items():
