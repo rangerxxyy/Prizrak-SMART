@@ -17,7 +17,7 @@ cuts=np.linspace(np.log1p(w["lo"]),np.log1p(w["hi"]),steps+1)[1:]
 weights=np.arange(steps+1)*w["amp"]/steps
 gates=[(16,.5,True),(15,.5,False),(1,.5,False),(0,8.,True),(17,.002,False),(18,.002,False),(3,np.log1p(140),False),(8,np.log1p(.25),False),(8,np.log1p(4/1024),True),(24,np.log1p(2),True)]
 # Exact >= lower gates represented by predecessor float.
-gates[3]=(0,np.nextafter(8.,-np.inf),True)
+gates[3]=(0,7.5,True) # success counter is integer; midpoint survives normalization
 gates[8]=(8,np.nextafter(np.log1p(4/1024),-np.inf),True)
 def split(a,b):
     if b-a==1:return float(weights[a])
