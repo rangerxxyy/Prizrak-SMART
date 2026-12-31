@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import v12_short_transfer as v
 
-m=v.lgb.Booster(model_file=sys.argv[1]) if len(sys.argv)>2 else v.m
+model_path=sys.argv[1] if len(sys.argv)>2 else None\nout_path=sys.argv[2] if len(sys.argv)>2 else sys.argv[1]\nm=v.lgb.Booster(model_file=model_path) if model_path else v.m
 levels=np.array([0,1,2,4,8,16,32,64,128,256,512,1024,4096,16384],dtype=float)
 cases=("short","cold_history","burst","high_rtt","degraded","udp")
 report={"history_levels":levels.tolist(),"cases":{},"diagnostic_only":True}
@@ -37,5 +37,5 @@ for ci,case in enumerate(cases):
     report["cases"][case]={"levels":rows,
         "stale_history_mean_abs_delta":float(np.mean(np.abs(p_stale-p_zero))),
         "stale_history_p99_delta":float(np.quantile(np.abs(p_stale-p_zero),.99))}
-Path(sys.argv[1] if len(sys.argv)>2 else "/tmp/history-trust.json").write_text(json.dumps(report,indent=2,allow_nan=False))
+Path(out_path).write_text(json.dumps(report,indent=2,allow_nan=False))
 print(json.dumps(report,indent=2,allow_nan=False))
