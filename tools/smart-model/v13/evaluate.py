@@ -44,7 +44,7 @@ def stats(delta):
     return r
 
 
-def run(models, seeds, details=False):
+def run(models, seeds, details=False, reference="v12"):
     result = {k: {} for k in models}
     arrays = {k: {} for k in models}
     for s in seeds:
@@ -116,12 +116,12 @@ def run(models, seeds, details=False):
                 )
     if details:
         for k in models:
-            if k in SOURCES:
+            if k == reference or (reference == "v12" and k in SOURCES):
                 continue
             result[k]["statistics"] = stats(
                 {
                     a: np.concatenate(
-                        [u - v for u, v in zip(vals, arrays["v12"][a], strict=True)]
+                        [u - v for u, v in zip(vals, arrays[reference][a], strict=True)]
                     )
                     * (-1 if a.endswith((".regret", ".ad")) else 1)
                     for a, vals in arrays[k].items()

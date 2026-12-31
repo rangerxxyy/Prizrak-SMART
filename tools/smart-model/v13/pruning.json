@@ -1,0 +1,38 @@
+{
+  "swift": [
+    {
+      "sha": "ab8f66d37211082e755cbe2f26e6d0bc5b509de03581d855cc8c6f5bafd1afef",
+      "bytes": 103069,
+      "trees": 68,
+      "leaves": 2000,
+      "mean_comparisons": 384.1578634247284,
+      "max_path_bound": 559
+    },
+    {
+      "sha": "d19c363633501f2046a10d6b08fc310aeb88caaab9a2d95b1f6517e0c942856f",
+      "bytes": 98718,
+      "trees": 68,
+      "leaves": 1884,
+      "mean_comparisons": 381.3568460079324,
+      "max_path_bound": 553
+    }
+  ],
+  "ramp": [
+    {
+      "sha": "e8389e24ffb4c80166e4f94efcf364e35f14d14c0e0c725ef36fbe013caaf4b1",
+      "bytes": 107771,
+      "trees": 75,
+      "leaves": 2124,
+      "mean_comparisons": 457.0046042421107,
+      "max_path_bound": 694
+    },
+    {
+      "sha": "9c6eaa9e1cc8d4eb38947359ab9acada7e9fda6c6a15c36e9967eaee5b1a6f5f",
+      "bytes": 103205,
+      "trees": 75,
+      "leaves": 1997,
+      "mean_comparisons": 451.03636833936883,
+      "max_path_bound": 679
+    }
+  ]
+}
