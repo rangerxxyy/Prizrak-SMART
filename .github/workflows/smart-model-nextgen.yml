@@ -61,16 +61,37 @@ jobs:
           set -o pipefail
           go test -bench=BenchmarkNextGenInference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_bench.txt
 
+      - name: Run NextGen v3 ML Research & Optimization
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v3_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --v2-lite /tmp/smart-nextgen/Model-nextgen_lite.bin \
+            --out-dir /tmp/smart-nextgen \
+            --seed "${{ github.event.inputs.seed || '42' }}" | tee /tmp/smart-nextgen/v3_summary.txt
+
+      - name: Go 100k Parity (v3) & Memory Load Tests
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v3
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v3_parity_100k.txt
+
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: smart-model-nextgen-results
           path: |
             /tmp/smart-nextgen/Model-nextgen_*.bin
+            /tmp/smart-nextgen/Model-v3_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/nextgen_report.json
+            /tmp/smart-nextgen/v3_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
+            /tmp/smart-nextgen/v3_summary.txt
             /tmp/smart-nextgen/go_parity_100k.txt
+            /tmp/smart-nextgen/go_v3_parity_100k.txt
             /tmp/smart-nextgen/go_bench.txt
             /tmp/smart-nextgen/env_versions.txt
             /tmp/smart-nextgen/sha256sums.txt

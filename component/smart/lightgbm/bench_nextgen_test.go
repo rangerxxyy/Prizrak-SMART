@@ -23,7 +23,11 @@ func nextgenDir(tb testing.TB) string {
 
 func TestNextGenParity100k(t *testing.T) {
 	dir := nextgenDir(t)
-	f, err := os.Open(filepath.Join(dir, "parity_100k.bin"))
+	parityFileName := "parity_100k.bin"
+	if os.Getenv("SMART_PARITY_PREFIX") == "v3" {
+		parityFileName = "parity_v3_100k.bin"
+	}
+	f, err := os.Open(filepath.Join(dir, parityFileName))
 	if err != nil {
 		t.Fatalf("open parity_100k.bin: %v", err)
 	}
@@ -46,6 +50,9 @@ func TestNextGenParity100k(t *testing.T) {
 	}
 
 	modelNames := []string{"nextgen_lite", "nextgen_balanced", "nextgen_quality"}
+	if os.Getenv("SMART_PARITY_PREFIX") == "v3" {
+		modelNames = []string{"v3_lite", "v3_balanced", "v3_quality"}
+	}
 	for _, mname := range modelNames {
 		want := make([]float64, int(nVec))
 		if err := binary.Read(f, binary.LittleEndian, want); err != nil {
