@@ -104,7 +104,7 @@ if selected:
     if all(acceptable(z) for z in hold) and sum(z["delta"]["pair"] for z in hold)>0 and not any(z["veto"] or z["flips"] for z in lv+lh):
         def convert(t):
             if "leaf_value" in t:return float(np.clip(t["leaf_value"],-amp,amp))
-            return (features[t["split_feature"]],float(t["threshold"]),convert(t["left_child"]),convert(t["right_child"]))
+            return (features[t["split_feature"]],float(np.expm1(t["threshold"])),convert(t["left_child"]),convert(t["right_child"]))
         node=convert(tree)
         for i,c,more in reversed([(16,.5,True),(15,.5,False),(0,7.5,True),(1,.5,False),(8,np.log1p(.5),True),(9,np.log1p(4),True)]):
             z=np.zeros((1,30));z[0,i]=c;c=float(v.T(z)[0,i])
