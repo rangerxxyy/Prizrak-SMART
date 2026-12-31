@@ -1,6 +1,6 @@
 from maximum import O,np,compact,train,merge,Model,summary,cases,cf,e
 from scipy import sparse
-def recalibrate(model):
+def recalibrate(model,name='paired'):
  # fit leaf corrections jointly on paired burst errors and matched physical speeds
  x=np.vstack([cases(s,120)['bulk'][0] for s in (151000,151100,151200)])
  rng=np.random.default_rng(151019)
@@ -33,7 +33,7 @@ def recalibrate(model):
   t=int(np.searchsorted(model.offset,i,'right')-1)
   b.set_leaf_output(t,int(i-model.offset[t]),round(a+np.clip(v,-.035,.035),7))
  e.h.save_with_transforms(b,'out/raw.tmp',O.tf)
- return compact('paired',original=Model('out/raw.tmp'))
+ return compact(name,original=Model('out/raw.tmp'))
 def fit():
  a=train('tiny',rounds=9,leaves=13)
  b=train('cold',rounds=8,leaves=13)
