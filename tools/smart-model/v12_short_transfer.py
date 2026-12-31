@@ -25,6 +25,7 @@ gates = [(16,.5,True),(15,.5,False),(1,.5,False),(0,7.5,True),
          (3,np.log1p(140),False),(8,np.log1p(4/1024),True),
          (8,np.log1p(64/1024),False),(12,0.,True),
          (12,np.log1p(10/60),False),(23,0.,False)]
+base_gates = tuple(gates)
 cuts = np.log1p(np.array([.025,.05,.1,.2,.4,.8,1.6,3.2])/60)
 def active(x):
     ok = np.ones(len(x),dtype=bool)
@@ -102,20 +103,26 @@ def main():
     out=Path(sys.argv[1]); out.mkdir(parents=True,exist_ok=False)
     trials=[]
     # Validation only: bounded monotone completion-time residual.
-    for amplitude in (.0025,.005,.01,.02,.04,.06,.08,.12):
+    global gates
+    configurations = {"base": [], "density": [(24,np.log1p(.5),True)], "density_strict": [(24,np.log1p(2),True)], "low_rtt": [(3,np.log1p(75),False)], "density_low_rtt": [(24,np.log1p(.5),True),(3,np.log1p(75),False)]}
+    for name,extra in configurations.items():
+      gates=list(base_gates)+extra
+      for amplitude in (.0025,.005,.01,.02,.04,.06,.08,.12):
         w=np.linspace(amplitude,0,len(cuts)+1)
         d=evaluate(w,120001)
         legacy=legacy_check(w,(181001,181011,181021))
         d["legacy_validation"]=legacy
-        trials.append((w,d,acceptable({k:v for k,v in d.items() if k!="legacy_validation"}) and not any(v["veto"] or v["flips"] for v in legacy)))
+        trials.append((w,d,acceptable({k:v for k,v in d.items() if k!="legacy_validation"}) and not any(v["veto"] or v["flips"] for v in legacy),name))
     valid=[t for t in trials if t[2] and t[1]["short"]["changed"]]
-    report={"baseline_sha":sha(base),"validation":[{"weights":w.tolist(),"metrics":d,"pass":ok} for w,d,ok in trials]}
+    report={"baseline_sha":sha(base),"validation":[{"weights":w.tolist(),"metrics":d,"pass":ok,"gate":name} for w,d,ok,name in trials]}
     if valid:
-        w,_,_=max(valid,key=lambda t:t[1]["short"]["candidate"]["pair"])
-        report["holdout"]=evaluate(w,1940001)
+        w,_,_,name=max(valid,key=lambda t:t[1]["short"]["candidate"]["pair"])
+        gates=list(base_gates)+configurations[name]
+        report["selected_gate"]=name
+        report["holdout"]=evaluate(w,2940001)
         report["legacy"]=[]
         ok=acceptable(report["holdout"])
-        for seed in (1910031,1910041,1910051,1910061,1910071):
+        for seed in (2910031,2910041,2910051,2910061,2910071):
             x,fn=dataset(seed); p=predict(x)
             q=p+active(x)*w[np.searchsorted(cuts,x[:,12],side="left")]
             a,_=fn(p); b,_=fn(q); veto=guard(a,b)
