@@ -60,5 +60,30 @@ for r in pareto:
     for steps in (4,8,16,32):
         p=lambda x:base(x)+correction(x,r["amp"],r["lo"],r["hi"],steps)
         report["quantized"].append(dict(amp=r["amp"],lo=r["lo"],hi=r["hi"],steps=steps,validation=ladders(p,False),holdout=ladders(p,True),legacy=legacy(p,(481001,481011,481021)),target=target_check(p,482001)))
+# Select on validation only; holdout is descriptive, not a tuning objective.
+def means(d):
+    return {k:float(np.mean(d[k])) for k in ("ndcg","pair","regret")}
+for r in report["quantized"]:
+    r["target_summary"]=[]
+    for t in r["target"]:
+        a,b=means(t["baseline"]),means(t["candidate"])
+        r["target_summary"].append(dict(case=t["case"],baseline=a,candidate=b,delta={k:b[k]-a[k] for k in a},flips=t["flips"],changed=t["changed"]))
+    r["target_pass"]=all(t["flips"]==0 and (t["changed"]==0 if t["case"] in ("idle","high_rtt","degraded","udp") else t["delta"]["ndcg"]>=-1e-12 and t["delta"]["pair"]>=-1e-12 and t["delta"]["regret"]<=1e-12) for t in r["target_summary"])
+    del r["target"]
+eligible=[r for r in report["quantized"] if r["target_pass"] and not any(t["veto"] or t["flips"] for t in r["legacy"]) and r["validation"]["inversions"]<ref["inversions"] and r["validation"]["severity"]<ref["severity"]]
+if eligible:
+    winner=min(eligible,key=lambda r:(r["validation"]["severity"]/ref["severity"]+r["validation"]["inversions"]/ref["inversions"],r["steps"]))
+    p=lambda x:base(x)+correction(x,winner["amp"],winner["lo"],winner["hi"],winner["steps"])
+    fresh=[]
+    for seed in (582001,582011,582021):
+        for t in target_check(p,seed):
+            a,b=means(t["baseline"]),means(t["candidate"])
+            fresh.append(dict(seed=seed,case=t["case"],delta={k:b[k]-a[k] for k in a},changed=t["changed"],flips=t["flips"]))
+    report["quantized_selected"]=winner
+    report["fresh_target"]=fresh
+    report["fresh_legacy"]=legacy(p,(591001,591011,591021))
+    report["fresh_target_pass"]=all(t["flips"]==0 and (t["changed"]==0 if t["case"] in ("idle","high_rtt","degraded","udp") else t["delta"]["ndcg"]>=-1e-12 and t["delta"]["pair"]>=-1e-12 and t["delta"]["regret"]<=1e-12) for t in fresh)
+else:
+    report["quantized_selected"]=None
 Path(sys.argv[2]).write_text(json.dumps(report,indent=2,default=lambda o:o.tolist() if isinstance(o,np.ndarray) else o.item() if isinstance(o,np.generic) else str(o)))
 print(json.dumps(report,indent=2,default=lambda o:o.tolist() if isinstance(o,np.ndarray) else o.item() if isinstance(o,np.generic) else str(o)))
