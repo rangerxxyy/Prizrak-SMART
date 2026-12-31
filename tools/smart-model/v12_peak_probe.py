@@ -48,9 +48,9 @@ if valid:
 def target_check(p,seed):
     out=[]
     for case in ("short","cold_history","burst","idle","high_rtt","degraded","udp"):
-        x,y=v.cohort(seed,case)
+        x,y=v.cohort(seed+("short","cold_history","burst","idle","high_rtt","degraded","udp").index(case),case)
         a,b=base(x),p(x)
-        out.append(dict(case=case,changed=int(np.sum(a!=b)),flips=int(np.sum((a<.4)!=(b<.4))),baseline=v.ranking(y,a),candidate=v.ranking(y,b)))
+        out.append(dict(case=case,changed=int(np.sum(a!=b)),flips=int(np.sum((a<.4)!=(b<.4))),baseline=v.ranking(a,y),candidate=v.ranking(b,y)))
     return out
 # Record both Pareto extremes and quantized variants for subsequent export.
 pareto=[r for r in valid if not any(s["metrics"]["inversions"]<=r["metrics"]["inversions"] and s["metrics"]["severity"]<=r["metrics"]["severity"] and s["metrics"]!=r["metrics"] for s in valid)]
