@@ -33,6 +33,20 @@ proxy-groups:
 
 > **Совет:** модель проверяет обновления каждые **168 часов**, а ссылка всегда ведёт на актуальный стабильный релиз. Чтобы показывать группу в веб-интерфейсе, замените `hidden: true` на `hidden: false`.
 
+### Ручное обновление по SSH
+
+Чтобы не ждать автообновления, выполните на роутере:
+
+```sh
+curl -fsSL -o /opt/etc/mihomo/Model.bin.new "https://github.com/rangerxxyy/Prizrak-SMART/releases/latest/download/Model-SMART.bin" && mv /opt/etc/mihomo/Model.bin.new /opt/etc/mihomo/Model.bin && mihomo -t -d /opt/etc/mihomo && xkeen -restart
+```
+
+Или просто сбросьте текущий файл, чтобы mihomo скачал актуальную версию сам по `lgbm-url`:
+
+```sh
+rm -f /opt/etc/mihomo/Model.bin && xkeen -restart
+```
+
 ---
 
 ## Почему Prizrak SMART лучше `Model-large.bin`
