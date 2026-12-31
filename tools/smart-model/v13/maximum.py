@@ -29,6 +29,7 @@ def scaled(i,c):
  return float(e.T(x)[0,i])
 def rules(kind):
  common=[(23,-.25,True),(23,-.01,False),(17,.002,False),(18,.003,False),(3,np.log1p(150),False),(2,np.log1p(160),False)]
+ if kind=='ramp':return [(i,.009 if i==17 else .011 if i==18 else c,b) for i,c,b in rules('asym')]
  if kind=='moderate':return [r for r in common if r[0] not in (17,18)]+[(17,.002,True),(17,.007,False),(18,.008,False),(6,np.log1p(900),False),(16,.5,True),(8,np.log1p(.25),True),(1,.5,False),(0,7.5,True)]
  if kind=='tiny':return common+[(8,np.log1p(4/1024),False),(12,np.log1p(.01/60),True)]
  bulk=common+[(16,.5,True),(1,.5,False),(8,np.log1p(.25),True)]
@@ -37,10 +38,12 @@ def rules(kind):
  if kind=='fast':return bulk+[(6,np.log1p(900),True),(12,np.log1p(2/60),False),(0,7.5,True)]
  return bulk+[(12,np.log1p(6/60),False),(0,7.5,True)]
 def train(kind,objective='robust',rounds=10,leaves=14,teacher=O):
- names={'moderate':['loss'],'cold':['cold'],'bulk':['bulk','stale','peak','history','balance'],'tiny':['uncertainty','reliability','idle','udp']}['bulk' if kind in ('asym','fast') else kind]
+ names={'ramp':['loss','bulk','stale','history','peak'],'moderate':['loss'],'cold':['cold'],'bulk':['bulk','stale','peak','history','balance'],'tiny':['uncertainty','reliability','idle','udp']}['bulk' if kind in ('asym','fast') else kind]
  data=cases(151000,400)
  x=np.vstack([data[n][0] for n in names])
- if objective=='noise' and kind in ('asym','fast'):
+ if kind=='ramp':
+  rng=np.random.default_rng(151021);z=x.copy();z[:,17]=rng.uniform(.002,.009,len(z));z[:,18]=z[:,17]*rng.uniform(.6,1.15,len(z));x=np.vstack([x,z])
+ if objective=='noise' and kind in ('asym','fast','ramp'):
   rng=np.random.default_rng(151017)
   extra=[]
   for gain in [rng.lognormal(.6,.65,len(x)),1+rng.pareto(1.15,len(x)),rng.uniform(4,45,len(x))]:
@@ -59,6 +62,7 @@ def train(kind,objective='robust',rounds=10,leaves=14,teacher=O):
  else:
   y=.84+.65/(1+t/1.5)-.034*np.log1p(t)-4*x[:,17]
  if kind in ('asym','fast'):y=1.05+.47/(1+t/1.5)-.036*np.log1p(t)-4*x[:,17]
+ if kind=='ramp':y=1.05+.47/(1+t/1.5)-.036*np.log1p(t)-18*x[:,17]
  if kind=='moderate':y=1.05+.47/(1+t/1.5)-.036*np.log1p(t)-14*x[:,17]
  p=teacher.predict(x)
  eligible=np.logical_and.reduce([(x[:,i]>c)==more for i,c,more in rules(kind)])
