@@ -83,6 +83,11 @@ jobs:
           if test -f /tmp/v12-results/PRMC-experimental.bin; then
             python tools/smart-model/v12_adaptive_residual.py /tmp/v12-results
           fi
+      - name: Train pairwise Lambda residual candidate
+        run: |
+          if test -f /tmp/v12-results/PRMC-experimental.bin; then
+            python tools/smart-model/v12_pairwise_residual.py /tmp/v12-results
+          fi
       - name: Go leaves parity on 100k vectors
         if: success()
         run: |
