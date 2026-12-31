@@ -49,6 +49,13 @@ jobs:
           else
             python tools/smart-model/v12_history_trust_probe.py /tmp/v12-results/history-trust.json
           fi
+      - name: Probe evidence-volume sensitivity
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_evidence_volume_probe.py /tmp/v12-results/Candidate.bin /tmp/v12-results/evidence-volume.json
+          else
+            python tools/smart-model/v12_evidence_volume_probe.py /tmp/v12-results/evidence-volume.json
+          fi
       - name: Search bounded peak correction
         run: |
           if test -f /tmp/v12-results/Candidate.bin; then
