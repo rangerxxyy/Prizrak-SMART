@@ -106,8 +106,9 @@ jobs:
           fi
           if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
             mkdir -p /tmp/v12-go-parity-aligned
-            cp /tmp/v12-results/PairwiseAligned-experimental.bin /tmp/v12-go-parity-aligned/Model-v12_pairwise_aligned.bin
-            python tools/smart-model/v12_go_parity_data.py /tmp/v12-go-parity-aligned/Model-v12_pairwise_aligned.bin /tmp/v12-go-parity-aligned
+            cp /tmp/v12-results/PairwiseAligned-experimental.bin /tmp/v12-go-parity-aligned/Model-v12_prmc.bin
+            python tools/smart-model/v12_go_parity_data.py /tmp/v12-go-parity-aligned/Model-v12_prmc.bin /tmp/v12-go-parity-aligned
+            echo "=== Go 100k parity: PairwiseAligned-experimental.bin ==="
             SMART_NEXTGEN_DIR=/tmp/v12-go-parity-aligned SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k$' -count=1 -v
           else
             echo "PairwiseAligned binary not exported; Go parity skipped"
