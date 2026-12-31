@@ -56,6 +56,13 @@ jobs:
           else
             python tools/smart-model/v12_evidence_volume_probe.py /tmp/v12-results/evidence-volume.json
           fi
+      - name: Bootstrap ranking uncertainty
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_ranking_uncertainty_probe.py /tmp/v12-results/Candidate.bin /tmp/v12-results/ranking-uncertainty.json
+          else
+            python tools/smart-model/v12_ranking_uncertainty_probe.py /tmp/v12-results/ranking-uncertainty.json
+          fi
       - name: Search bounded peak correction
         run: |
           if test -f /tmp/v12-results/Candidate.bin; then
