@@ -1,0 +1,30 @@
+name: Router bench build (linux/arm64)
+on:
+  workflow_dispatch:
+  push:
+    branches: [exp/v1.2-intelligence]
+    paths:
+      - component/smart/lightgbm/router_bench_test.go
+      - .github/workflows/router-bench-build.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile test binary for Keenetic (aarch64)
+        run: |
+          mkdir -p /tmp/rb
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go test -c -o /tmp/rb/lightgbm.test.arm64 ./component/smart/lightgbm
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go test -c -o /tmp/rb/lightgbm.test.amd64 ./component/smart/lightgbm
+          go version > /tmp/rb/go-version.txt
+          sha256sum /tmp/rb/* > /tmp/rb/SHA256SUMS
+          ls -la /tmp/rb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: router-bench
+          path: /tmp/rb
