@@ -110,6 +110,23 @@ jobs:
           set -o pipefail
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v4_parity_100k.txt
 
+      - name: Run NextGen v4.1 Critical Audit & Independent Evaluation Pipeline
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v41_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --v31-lite /tmp/smart-nextgen/Model-v31_lite.bin \
+            --v4-lite /tmp/smart-nextgen/Model-v4_lite.bin \
+            --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v41_summary.txt
+
+      - name: Go 100k Parity (v4.1 Lite)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v41
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v41_parity_100k.txt
+
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -119,19 +136,23 @@ jobs:
             /tmp/smart-nextgen/Model-v3_*.bin
             /tmp/smart-nextgen/Model-v31_*.bin
             /tmp/smart-nextgen/Model-v4_*.bin
+            /tmp/smart-nextgen/Model-v41_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/v3_report.json
             /tmp/smart-nextgen/v31_audit_report.json
             /tmp/smart-nextgen/v4_report.json
+            /tmp/smart-nextgen/v41_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
             /tmp/smart-nextgen/v3_summary.txt
             /tmp/smart-nextgen/v31_audit_summary.txt
             /tmp/smart-nextgen/v4_summary.txt
+            /tmp/smart-nextgen/v41_summary.txt
             /tmp/smart-nextgen/go_parity_100k.txt
             /tmp/smart-nextgen/go_v3_parity_100k.txt
             /tmp/smart-nextgen/go_v31_parity_100k.txt
             /tmp/smart-nextgen/go_v4_parity_100k.txt
+            /tmp/smart-nextgen/go_v41_parity_100k.txt
             /tmp/smart-nextgen/go_bench.txt
             /tmp/smart-nextgen/env_versions.txt
             /tmp/smart-nextgen/sha256sums.txt
