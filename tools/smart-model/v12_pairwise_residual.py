@@ -74,8 +74,9 @@ trials=[]; selected=None
 for depth in (2,3,4):
     learner=v.lgb.train({"verbosity":-1,"num_threads":2,"max_depth":depth,"num_leaves":2**depth,
                          "min_data_in_leaf":250,"learning_rate":1.0,"lambda_l2":25,
-                         "seed":1312,"feature_pre_filter":False},
-                        dset,num_boost_round=1,fobj=lambda pred,data: lambda_objective(base_scores)(pred,data))
+                         "seed":1312,"feature_pre_filter":False,
+                         "objective":lambda pred,data: lambda_objective(base_scores)(pred,data)},
+                        dset,num_boost_round=1)
     tree=learner.dump_model()["tree_info"][0]["tree_structure"]
     if "split_index" not in tree: continue
     for amp in (.0025,.005,.01,.02,.04):
