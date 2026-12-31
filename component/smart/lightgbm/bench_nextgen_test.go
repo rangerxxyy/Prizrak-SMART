@@ -1,11 +1,14 @@
 package lightgbm
 
 import (
+	"bufio"
 	"encoding/binary"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +35,8 @@ func TestNextGenParity100k(t *testing.T) {
 		parityFileName = "parity_v4_100k.bin"
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v41" {
 		parityFileName = "parity_v41_100k.bin"
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v42" {
+		parityFileName = "parity_v42_100k.bin"
 	}
 	f, err := os.Open(filepath.Join(dir, parityFileName))
 	if err != nil {
@@ -64,6 +69,8 @@ func TestNextGenParity100k(t *testing.T) {
 		modelNames = []string{"v4_lite", "v4_balanced", "v4_quality"}
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v41" {
 		modelNames = []string{"v41_lite"}
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v42" {
+		modelNames = []string{"v42_ultralite24", "v42_ultralite32", "v42_lite40", "v42_lite48", "v42_balanced72", "v42_quality128"}
 	}
 	for _, mname := range modelNames {
 		want := make([]float64, int(nVec))
@@ -175,6 +182,124 @@ func BenchmarkNextGenInference(b *testing.B) {
 		{"nextgen_lite", filepath.Join(dir, "Model-nextgen_lite.bin")},
 		{"nextgen_balanced", filepath.Join(dir, "Model-nextgen_balanced.bin")},
 		{"nextgen_quality", filepath.Join(dir, "Model-nextgen_quality.bin")},
+	}
+
+	sample := make([]float64, 30)
+	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
+
+	for _, m := range models {
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		if err != nil {
+			b.Fatalf("load %s: %v", m.name, err)
+		}
+		b.Run("single/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink = ens.PredictSingle(sample, 0)
+			}
+			_ = sink
+		})
+		b.Run("parallel/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				var sink float64
+				for pb.Next() {
+					sink = ens.PredictSingle(sample, 0)
+				}
+				_ = sink
+			})
+		})
+	}
+}
+
+func readLinuxRSSKB() (vmRSS int64, vmHWM int64) {
+	f, err := os.Open("/proc/self/status")
+	if err != nil {
+		return -1, -1
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "VmRSS:") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				vmRSS, _ = strconv.ParseInt(fields[1], 10, 64)
+			}
+		} else if strings.HasPrefix(line, "VmHWM:") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				vmHWM, _ = strconv.ParseInt(fields[1], 10, 64)
+			}
+		}
+	}
+	return vmRSS, vmHWM
+}
+
+func TestNextGenV42MemoryAndLoad(t *testing.T) {
+	dir := nextgenDir(t)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v42_ultralite24", filepath.Join(dir, "Model-v42_ultralite24.bin")},
+		{"v42_ultralite32", filepath.Join(dir, "Model-v42_ultralite32.bin")},
+		{"v42_lite40", filepath.Join(dir, "Model-v42_lite40.bin")},
+		{"v42_lite48", filepath.Join(dir, "Model-v42_lite48.bin")},
+		{"v42_balanced72", filepath.Join(dir, "Model-v42_balanced72.bin")},
+		{"v42_quality128", filepath.Join(dir, "Model-v42_quality128.bin")},
+	}
+
+	for _, m := range models {
+		st, err := os.Stat(m.path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", m.name, err)
+		}
+		runtime.GC()
+		var before, peak, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		loadDur := time.Since(start)
+		if err != nil {
+			t.Fatalf("load %s: %v", m.name, err)
+		}
+		runtime.ReadMemStats(&peak)
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		rssKB, hwmKB := readLinuxRSSKB()
+
+		retainedHeap := int64(0)
+		if after.HeapAlloc >= before.HeapAlloc {
+			retainedHeap = int64(after.HeapAlloc - before.HeapAlloc)
+		}
+		peakAlloc := int64(0)
+		if peak.TotalAlloc >= before.TotalAlloc {
+			peakAlloc = int64(peak.TotalAlloc - before.TotalAlloc)
+		}
+		t.Logf("V42_MEM %-18s file=%8dB trees=%3d load=%-10v retained_heap=%8dB peak_alloc=%10dB rss=%dKB hwm=%dKB",
+			m.name, st.Size(), ens.NEstimators(), loadDur, retainedHeap, peakAlloc, rssKB, hwmKB)
+		runtime.KeepAlive(ens)
+	}
+}
+
+func BenchmarkNextGenV42Inference(b *testing.B) {
+	dir := nextgenDir(b)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v42_ultralite24", filepath.Join(dir, "Model-v42_ultralite24.bin")},
+		{"v42_ultralite32", filepath.Join(dir, "Model-v42_ultralite32.bin")},
+		{"v42_lite40", filepath.Join(dir, "Model-v42_lite40.bin")},
+		{"v42_lite48", filepath.Join(dir, "Model-v42_lite48.bin")},
+		{"v42_balanced72", filepath.Join(dir, "Model-v42_balanced72.bin")},
+		{"v42_quality128", filepath.Join(dir, "Model-v42_quality128.bin")},
 	}
 
 	sample := make([]float64, 30)

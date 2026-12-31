@@ -127,6 +127,29 @@ jobs:
           set -o pipefail
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v41_parity_100k.txt
 
+      - name: Run NextGen v4.2 Multi-Objective & Self-Distillation Pipeline
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v42_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --v41-lite /tmp/smart-nextgen/Model-v41_lite.bin \
+            --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v42_summary.txt
+
+      - name: Go 100k Parity & Memory (v4.2 Family)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v42
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenV42MemoryAndLoad" | tee /tmp/smart-nextgen/go_v42_parity_mem.txt
+
+      - name: Go Benchmarks (v4.2 Family, 5 runs)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+        run: |
+          set -o pipefail
+          go test -bench=BenchmarkNextGenV42Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_v42_bench.txt
+
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -137,22 +160,27 @@ jobs:
             /tmp/smart-nextgen/Model-v31_*.bin
             /tmp/smart-nextgen/Model-v4_*.bin
             /tmp/smart-nextgen/Model-v41_*.bin
+            /tmp/smart-nextgen/Model-v42_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/v3_report.json
             /tmp/smart-nextgen/v31_audit_report.json
             /tmp/smart-nextgen/v4_report.json
             /tmp/smart-nextgen/v41_report.json
+            /tmp/smart-nextgen/v42_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
             /tmp/smart-nextgen/v3_summary.txt
             /tmp/smart-nextgen/v31_audit_summary.txt
             /tmp/smart-nextgen/v4_summary.txt
             /tmp/smart-nextgen/v41_summary.txt
+            /tmp/smart-nextgen/v42_summary.txt
             /tmp/smart-nextgen/go_parity_100k.txt
             /tmp/smart-nextgen/go_v3_parity_100k.txt
             /tmp/smart-nextgen/go_v31_parity_100k.txt
             /tmp/smart-nextgen/go_v4_parity_100k.txt
             /tmp/smart-nextgen/go_v41_parity_100k.txt
+            /tmp/smart-nextgen/go_v42_parity_mem.txt
+            /tmp/smart-nextgen/go_v42_bench.txt
             /tmp/smart-nextgen/go_bench.txt
             /tmp/smart-nextgen/env_versions.txt
             /tmp/smart-nextgen/sha256sums.txt
