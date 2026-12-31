@@ -11,13 +11,32 @@ requested = sys.argv[2]
 audit = json.loads((directory / "audit.json").read_text())
 if requested not in ["baseline", "Lite", "Balanced", "Quality"]:
     raise SystemExit("Unknown model")
-for name in ["baseline", "Lite", "Balanced", "Quality"]:
+required = (
+    ["baseline", "Balanced"]
+    if "--supported" in sys.argv
+    else ["baseline", "Lite", "Balanced", "Quality"]
+)
+if set(required) != set(audit["models"]) or requested not in required:
+    raise SystemExit("Incomplete comparison")
+for name in required:
     m = audit["models"][name]
     if (
         sha(inc if name == "baseline" else directory / (name + ".bin")) != m["sha"]
         or m["parity"] != 100000
     ):
         raise SystemExit("Hash or parity mismatch")
+if (
+    "--supported" in sys.argv
+    and audit["models"]["Balanced"].get("activeParity") != 100000
+):
+    raise SystemExit("Missing active parity")
+if "--supported" in sys.argv and requested == "Balanced":
+    legacy = json.loads((directory / "legacy.json").read_text())
+    if (
+        legacy["sha"] != audit["models"][requested]["sha"]
+        or audit["models"][requested].get("replayed") != 12
+    ):
+        raise SystemExit("Missing legacy checks or cohort replay")
 target = audit["models"][requested]
 if requested not in audit["eligible"] or target["veto"]:
     print("REJECT", requested, sorted({v.split("/")[-1] for v in target["veto"]}))

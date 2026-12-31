@@ -1,0 +1,144 @@
+{
+  "sha": "5a756ba31df8dc029d960809ae5075088a8ed0afc538fc19aeb6361b85932e64",
+  "veto": [
+    "variable/pair"
+  ],
+  "sustained": {
+    "baseline": {
+      "ndcg": 0.6811249300328153,
+      "regret": 0.3074972775622497,
+      "pair": 0.5568189579617749,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9483685966534322,
+      "regret": 0.034110859053857384,
+      "pair": 0.7887823069852613,
+      "changed": 24050,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.8771973316406613,
+      "regret": 0.0619431458366459,
+      "pair": 0.6430130852576567,
+      "changed": 19393,
+      "blockFlips": 0
+    }
+  },
+  "variable": {
+    "baseline": {
+      "ndcg": 0.6490857479675815,
+      "regret": 0.3638809706763504,
+      "pair": 0.549621860760809,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9356811956848345,
+      "regret": 0.0430482430226877,
+      "pair": 0.7573524968019886,
+      "changed": 24014,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.7230657347968695,
+      "regret": 0.15702401724065404,
+      "pair": 0.5363433120343893,
+      "changed": 12030,
+      "blockFlips": 0
+    }
+  },
+  "burst": {
+    "baseline": {
+      "ndcg": 0.6003313705664337,
+      "regret": 0.4869784801730005,
+      "pair": 0.5385422620681501,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.7866235157859776,
+      "regret": 0.16634260557309502,
+      "pair": 0.6151850606987851,
+      "changed": 24023,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.6003313705664337,
+      "regret": 0.4869784801730005,
+      "pair": 0.5385422620681501,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "idle": {
+    "baseline": {
+      "ndcg": 0.9626250408738307,
+      "regret": 0.053146513342945324,
+      "pair": 0.8869124562265358,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9626250408738307,
+      "regret": 0.053146513342945324,
+      "pair": 0.8869124562265358,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9626250408738307,
+      "regret": 0.053146513342945324,
+      "pair": 0.8869124562265358,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "highRTT": {
+    "baseline": {
+      "ndcg": 0.9307705387527987,
+      "regret": 0.03800713460755132,
+      "pair": 0.9153017101447825,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9307705387527987,
+      "regret": 0.03800713460755132,
+      "pair": 0.9153017101447825,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9307705387527987,
+      "regret": 0.03800713460755132,
+      "pair": 0.9153017101447825,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "degraded": {
+    "baseline": {
+      "ndcg": 0.8070456423877514,
+      "regret": 0.16671580534105715,
+      "pair": 0.7406229990373354,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.8070456423877514,
+      "regret": 0.16671580534105715,
+      "pair": 0.7406229990373354,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.8070456423877514,
+      "regret": 0.16671580534105715,
+      "pair": 0.7406229990373354,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  }
+}

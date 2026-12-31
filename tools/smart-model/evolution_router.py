@@ -69,8 +69,16 @@ try:
                 else:
                     print(line.strip(), flush=True)
         assert o.channel.recv_exit_status() == 0
+    elif "active" in sys.argv:
+        upload(out / "Balanced.bin", "model")
+        upload(out.parent / "active.vec", "rows")
+        call(prefix + "./test -test.run=^TestEvidence$ -test.v")
     else:
-        for name in ["baseline", "Lite", "Balanced", "Quality"]:
+        for name in (
+            ["baseline", "Balanced", "Balanced", "baseline"]
+            if "paired" in sys.argv
+            else ["baseline", "Lite", "Balanced", "Quality"]
+        ):
             print(name, flush=True)
             upload(
                 Path("tools/smart-model/releases/Model-smart-v4.3-lite.bin")

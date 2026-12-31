@@ -1,0 +1,93 @@
+/tmp/evidence.wVSKnx
+
+baseline
+=== RUN   TestEvidence
+    evidence_test.go:58: VmHWM:	    6276 kB
+    evidence_test.go:58: VmRSS:	    6276 kB
+    evidence_test.go:58: VmHWM:	    7968 kB
+    evidence_test.go:58: VmRSS:	    7968 kB
+    evidence_test.go:70: heap=63496 loadalloc=492944
+    evidence_test.go:58: VmHWM:	   58652 kB
+    evidence_test.go:58: VmRSS:	   58652 kB
+    evidence_test.go:84: 100000 exact
+--- PASS: TestEvidence (0.84s)
+PASS
+goos: linux
+goarch: arm64
+pkg: github.com/metacubex/mihomo/component/smart/lightgbm
+cpu: ARMv8 Processor rev 0 (v8l)
+BenchmarkEvidence 	   89928	      6893 ns/op	        99.38 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   88561	      6757 ns/op	        98.94 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87794	      6721 ns/op	        99.65 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87460	      6731 ns/op	        99.88 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   89527	      6758 ns/op	        99.16 CPU%	     264 B/op	       2 allocs/op
+PASS
+
+Balanced
+=== RUN   TestEvidence
+    evidence_test.go:58: VmHWM:	    6280 kB
+    evidence_test.go:58: VmRSS:	    6280 kB
+    evidence_test.go:58: VmHWM:	    8004 kB
+    evidence_test.go:58: VmRSS:	    8004 kB
+    evidence_test.go:70: heap=66568 loadalloc=516232
+    evidence_test.go:58: VmHWM:	   59448 kB
+    evidence_test.go:58: VmRSS:	   59448 kB
+    evidence_test.go:84: 100000 exact
+--- PASS: TestEvidence (0.85s)
+PASS
+goos: linux
+goarch: arm64
+pkg: github.com/metacubex/mihomo/component/smart/lightgbm
+cpu: ARMv8 Processor rev 0 (v8l)
+BenchmarkEvidence 	   87994	      6903 ns/op	        98.13 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87762	      6905 ns/op	        99.68 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   88558	      6868 ns/op	        99.31 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87912	      6870 ns/op	        99.34 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87556	      6779 ns/op	        99.75 CPU%	     264 B/op	       2 allocs/op
+PASS
+
+Balanced
+=== RUN   TestEvidence
+    evidence_test.go:58: VmHWM:	    6288 kB
+    evidence_test.go:58: VmRSS:	    6288 kB
+    evidence_test.go:58: VmHWM:	    8060 kB
+    evidence_test.go:58: VmRSS:	    8060 kB
+    evidence_test.go:70: heap=66568 loadalloc=516232
+    evidence_test.go:58: VmHWM:	   61420 kB
+    evidence_test.go:58: VmRSS:	   60848 kB
+    evidence_test.go:84: 100000 exact
+--- PASS: TestEvidence (0.85s)
+PASS
+goos: linux
+goarch: arm64
+pkg: github.com/metacubex/mihomo/component/smart/lightgbm
+cpu: ARMv8 Processor rev 0 (v8l)
+BenchmarkEvidence 	   88399	      6758 ns/op	        99.10 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87206	      6785 ns/op	        98.69 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   87439	      6927 ns/op	        99.06 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   88104	      7023 ns/op	        99.55 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   88785	      6939 ns/op	        99.33 CPU%	     264 B/op	       2 allocs/op
+PASS
+
+baseline
+=== RUN   TestEvidence
+    evidence_test.go:58: VmHWM:	    6284 kB
+    evidence_test.go:58: VmRSS:	    6284 kB
+    evidence_test.go:58: VmHWM:	    7952 kB
+    evidence_test.go:58: VmRSS:	    7952 kB
+    evidence_test.go:70: heap=63496 loadalloc=492944
+    evidence_test.go:58: VmHWM:	   58216 kB
+    evidence_test.go:58: VmRSS:	   58216 kB
+    evidence_test.go:84: 100000 exact
+--- PASS: TestEvidence (0.84s)
+PASS
+goos: linux
+goarch: arm64
+pkg: github.com/metacubex/mihomo/component/smart/lightgbm
+cpu: ARMv8 Processor rev 0 (v8l)
+BenchmarkEvidence 	   89835	      6679 ns/op	        99.33 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   90364	      6780 ns/op	        99.89 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   89857	      6797 ns/op	        99.55 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   88264	      6908 ns/op	        99.72 CPU%	     264 B/op	       2 allocs/op
+BenchmarkEvidence 	   89907	      6842 ns/op	        99.49 CPU%	     264 B/op	       2 allocs/op
+PASS

@@ -1,0 +1,13 @@
+{
+  "sha": "fb9c206e46cd71e6b7e898f641819b2add7056623af59dbcf1e6fa63ed977ae4",
+  "trees": 57,
+  "leaves": 1156,
+  "test": 5000,
+  "noise": 5000,
+  "ad": 3000,
+  "ood": 3000,
+  "high": 400,
+  "bad": 300,
+  "good": 300,
+  "tc": 480
+}

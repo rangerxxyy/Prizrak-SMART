@@ -1,0 +1,13 @@
+/tmp/evidence.IsQ0U3
+
+=== RUN   TestEvidence
+    evidence_test.go:58: VmHWM:	    6268 kB
+    evidence_test.go:58: VmRSS:	    6268 kB
+    evidence_test.go:58: VmHWM:	    7924 kB
+    evidence_test.go:58: VmRSS:	    7924 kB
+    evidence_test.go:70: heap=66568 loadalloc=498072
+    evidence_test.go:58: VmHWM:	   58364 kB
+    evidence_test.go:58: VmRSS:	   58364 kB
+    evidence_test.go:84: 100000 exact
+--- PASS: TestEvidence (0.92s)
+PASS

@@ -1,0 +1,65 @@
+{
+  "sha": "fb9c206e46cd71e6b7e898f641819b2add7056623af59dbcf1e6fa63ed977ae4",
+  "tests": [
+    {
+      "seed": 161001,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 96751,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 381105,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 483112,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 776330,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 519031,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 660723,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 910031,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 910041,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 910051,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 910061,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    },
+    {
+      "seed": 910071,
+      "exactSnapshots": 19500,
+      "ladderChanged": 240
+    }
+  ]
+}

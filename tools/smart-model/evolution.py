@@ -124,7 +124,31 @@ def final():
     return not any(arg in sys.argv for arg in ["--pilot", "--tail", "--window"])
 
 
+def supported():
+    return "--supported" in sys.argv
+
+
 def gates(mode):
+    if supported():
+        assert "--continuous" in sys.argv
+        # Reject failures and inadequate volumes before evaluating speed.
+        return [
+            (1, 0.5, False),
+            (8, np.log1p(0.0625), True),
+            (8, np.log1p(1), False),
+            (12, np.log1p(10 / 60), False),
+            (16, 0.5, True),
+            (17, 0.005, False),
+            (18, 0.006, False),
+            (0, 7.5, True),
+            (2, np.log1p(100), False),
+            (3, np.log1p(140), False),
+            (11, np.log1p(1024), True),
+            (10, np.log1p(64), True),
+            (10, np.log1p(20000), False),
+            (12, 0.0, True),
+            (23, 0.0, False),
+        ]
     if final():
         return [
             (16, 0.5, True),
@@ -248,9 +272,42 @@ def fit(seed, count):
     return edges[1:-1], w, p, mid
 
 
+def duration_limits(edges):
+    # For B > 64 KiB and peak <= U KiB/s, T <= 8*64/U seconds
+    # guarantees B/T > peak/8 without using extra inference features.
+    return np.log1p(512.0 / np.expm1(np.r_[edges, np.log1p(20000)]) / 60)
+
+
+def density_limits(edges):
+    # Total MiB/min must support at least an eighth of the bin upper peak.
+    return np.log1p(np.expm1(np.r_[edges, np.log1p(20000)]) * 60 / (1024 * 8))
+
+
+def eligible(x, g, edges):
+    ok = mask(x, g)
+    if supported():
+        bins = np.searchsorted(edges, x[:, 10])
+        ok &= np.where(
+            x[:, 24] <= 0,
+            x[:, 12] <= duration_limits(edges)[bins],
+            x[:, 24] > density_limits(edges)[bins],
+        )
+    return ok
+
+
 def tree(g, edges, w):
     def branch(a, b):
         if b - a == 1:
+            if supported():
+                if a < np.searchsorted(edges, np.log1p(64)):
+                    return 0.0
+                fallback = (12, duration_limits(edges)[a], float(w[a]), 0.0)
+                return (
+                    24,
+                    density_limits(edges)[a],
+                    (24, 0.0, fallback, 0.0),
+                    float(w[a]),
+                )
             return float(w[a])
         j = (a + b) // 2
         return (10, edges[j - 1], branch(a, j), branch(j, b))
@@ -261,7 +318,7 @@ def tree(g, edges, w):
     return node
 
 
-def serialize(node, idx):
+def serialize(node, idx, scaled=False):
     cuts = []
     leaves = []
 
@@ -274,7 +331,7 @@ def serialize(node, idx):
         x[0, i] = c
         j = len(cuts)
         cuts.append(None)
-        cuts[j] = (i, T(x)[0, i], visit(l), visit(r))
+        cuts[j] = (i, c if scaled else T(x)[0, i], visit(l), visit(r))
         return j
 
     visit(node)
@@ -329,6 +386,13 @@ def run(out):
         pred = score(x)
         ref, per = fn(pred)
         cohorts.append((x, fn, pred, ref, per))
+    if supported():
+        # New groups held out from the previous research iterations.
+        for seed in (910031, 910041, 910051, 910061, 910071):
+            x, fn = dataset(seed)
+            pred = score(x)
+            ref, per = fn(pred)
+            cohorts.append((x, fn, pred, ref, per))
     print(cohorts[0][3])
     ref = cohorts[0][3]
     for k, v in {
@@ -345,16 +409,28 @@ def run(out):
     result = {"baseline": [c[3] for c in cohorts]}
     trials = {}
     for seed in (42, 101, 303, 509, 719):
-        for name, n in [("Lite", 12), ("Balanced", 24), ("Quality", 48)]:
+        for name, n in (
+            [("Balanced", 24)]
+            if supported()
+            else [("Lite", 12), ("Balanced", 24), ("Quality", 48)]
+        ):
             ed, w, _p, _mid = fit(seed, n)
             g = gates(name)
             key = name + str(seed)
             trials[key] = []
             for x, fn, pred, ref, per in cohorts:
-                active = mask(x, g)
+                active = eligible(x, g, ed)
                 est = pred + active * w[np.searchsorted(ed, x[:, 10])]
                 d, v = fn(est)
                 d["active"] = int(active[:6000].sum())
+                if supported():
+                    d["activationCounts"] = [
+                        int(a.sum())
+                        for a in np.split(active, [6000, 12000, 18000, 19500])
+                    ]
+                    d["changedAboveThreshold"] = int(
+                        np.sum((est < 0.4) != (pred < 0.4))
+                    )
                 d["veto"] = guard(ref, d)
                 if seed == 42:
                     ids = np.random.default_rng(180).integers(240, size=(2000, 240))
@@ -374,7 +450,7 @@ def run(out):
                 f = out / (name + ".bin")
                 m = export(f, [tree(g, ed, w)])
                 for x, fn, pred, ref, per in cohorts:
-                    est = pred + mask(x, g) * w[np.searchsorted(ed, x[:, 10])]
+                    est = pred + eligible(x, g, ed) * w[np.searchsorted(ed, x[:, 10])]
                     np.testing.assert_array_equal(m.predict(T(x), num_threads=3), est)
                 result[name] = {
                     "bytes": f.stat().st_size,
@@ -388,7 +464,11 @@ def run(out):
         x = np.vstack(
             [i[0] for i in cohorts] + [h.generate_v41_groups(100, 25, 69111)[0]]
         )[:100000]
-        for name in ("baseline", "Lite", "Balanced", "Quality"):
+        for name in (
+            ("baseline", "Balanced")
+            if supported()
+            else ("baseline", "Lite", "Balanced", "Quality")
+        ):
             m = (
                 model
                 if name == "baseline"

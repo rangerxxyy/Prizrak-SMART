@@ -1,0 +1,142 @@
+{
+  "sha": "37b10117cc9e0e3d57bf0c56ad20e88066affe9b66bab2605196905e11ffca37",
+  "veto": [],
+  "sustained": {
+    "baseline": {
+      "ndcg": 0.6753522958992276,
+      "regret": 0.3058734086304278,
+      "pair": 0.5511354806181779,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9480979220961399,
+      "regret": 0.0354533807839391,
+      "pair": 0.7825715013963511,
+      "changed": 24033,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9458443244609526,
+      "regret": 0.0361799739701602,
+      "pair": 0.7643665636677618,
+      "changed": 23382,
+      "blockFlips": 0
+    }
+  },
+  "variable": {
+    "baseline": {
+      "ndcg": 0.6531172074713224,
+      "regret": 0.34619398781835714,
+      "pair": 0.5511460754980992,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9346762827827647,
+      "regret": 0.040898527577655386,
+      "pair": 0.7593456095701077,
+      "changed": 24041,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9026504514400734,
+      "regret": 0.05770704922940856,
+      "pair": 0.6774347755106758,
+      "changed": 21578,
+      "blockFlips": 0
+    }
+  },
+  "burst": {
+    "baseline": {
+      "ndcg": 0.5933357277500609,
+      "regret": 0.5079914346163078,
+      "pair": 0.53842194576505,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.7949125045545736,
+      "regret": 0.15850223461025476,
+      "pair": 0.6171217069025311,
+      "changed": 24048,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.5933357277500609,
+      "regret": 0.5079914346163078,
+      "pair": 0.53842194576505,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "idle": {
+    "baseline": {
+      "ndcg": 0.9623599484239503,
+      "regret": 0.051572462443422847,
+      "pair": 0.8860972602274408,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9623599484239503,
+      "regret": 0.051572462443422847,
+      "pair": 0.8860972602274408,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9623599484239503,
+      "regret": 0.051572462443422847,
+      "pair": 0.8860972602274408,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "highRTT": {
+    "baseline": {
+      "ndcg": 0.9339635654364692,
+      "regret": 0.035994863007565776,
+      "pair": 0.916391888598609,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.9339635654364692,
+      "regret": 0.035994863007565776,
+      "pair": 0.916391888598609,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.9339635654364692,
+      "regret": 0.035994863007565776,
+      "pair": 0.916391888598609,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  },
+  "degraded": {
+    "baseline": {
+      "ndcg": 0.8091926902610879,
+      "regret": 0.16731333957694805,
+      "pair": 0.7441590200442945,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "previous": {
+      "ndcg": 0.8091926902610879,
+      "regret": 0.16731333957694805,
+      "pair": 0.7441590200442945,
+      "changed": 0,
+      "blockFlips": 0
+    },
+    "new": {
+      "ndcg": 0.8091926902610879,
+      "regret": 0.16731333957694805,
+      "pair": 0.7441590200442945,
+      "changed": 0,
+      "blockFlips": 0
+    }
+  }
+}
