@@ -88,6 +88,11 @@ jobs:
           if test -f /tmp/v12-results/PRMC-experimental.bin; then
             python tools/smart-model/v12_pairwise_residual.py /tmp/v12-results
           fi
+      - name: Train exportable aligned pairwise Lambda residual
+        run: |
+          if test -f /tmp/v12-results/PRMC-experimental.bin; then
+            python tools/smart-model/v12_pairwise_aligned.py /tmp/v12-results
+          fi
       - name: Go leaves parity on 100k vectors
         if: success()
         run: |
@@ -98,6 +103,14 @@ jobs:
             SMART_NEXTGEN_DIR=/tmp/v12-go-parity SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k$' -count=1 -v
           else
             echo "PRMC binary not exported; Go parity not applicable"
+          fi
+          if test -f /tmp/v12-results/PairwiseAligned-experimental.bin; then
+            mkdir -p /tmp/v12-go-parity-aligned
+            cp /tmp/v12-results/PairwiseAligned-experimental.bin /tmp/v12-go-parity-aligned/Model-v12_pairwise_aligned.bin
+            python tools/smart-model/v12_go_parity_data.py /tmp/v12-go-parity-aligned/Model-v12_pairwise_aligned.bin /tmp/v12-go-parity-aligned
+            SMART_NEXTGEN_DIR=/tmp/v12-go-parity-aligned SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k$' -count=1 -v
+          else
+            echo "PairwiseAligned binary not exported; Go parity skipped"
           fi
       - name: Report candidate acceptance
         if: always()

@@ -81,9 +81,7 @@ for depth in (2,3,4):
     if "split_index" not in tree: continue
     for amp in (.0025,.005,.01,.02,.04):
         def fn(a,learner=learner,amp=amp):
-            base=predict(a)
-            safe=np.abs(base-0.4)>amp
-            return eligible(a)*safe*np.clip(learner.predict(v.T(a)[:,features],num_threads=1),-amp,amp)
+            return eligible(a)*np.clip(learner.predict(v.T(a)[:,features],num_threads=1),-amp,amp)
         validation=[]
         for seed in (1313001,1313011,1313021):
             a,b=cohort(seed); p=predict(a); validation.append(metrics(p,p+fn(a),b))
@@ -93,7 +91,7 @@ for depth in (2,3,4):
             key=sum(z["delta"]["pair"] for z in validation)
             if selected is None or key>selected[0]:
                 selected=(key,depth,amp,learner,tree,fn,validation)
-report={"trials":trials,"accepted":False,"release_eligible":False,"method":"within-group pairwise logistic lambdas"}
+report={"trials":trials,"accepted":False,"release_eligible":False,"method":"within-group pairwise logistic lambdas (exportable feature-space only; no non-exportable base-score gate)"}
 if selected:
     _,depth,amp,learner,tree,fn,validation=selected
     lv=legacy(fn,(1314001,1314011,1314021))
@@ -106,7 +104,8 @@ if selected:
     if all(acceptable(z) for z in hold) and sum(z["delta"]["pair"] for z in hold)>0 and not any(z["veto"] or z["flips"] for z in lv+lh):
         def convert(t):
             if "leaf_value" in t:return float(np.clip(t["leaf_value"],-amp,amp))
-            return (features[t["split_feature"]],float(np.expm1(t["threshold"])),convert(t["left_child"]),convert(t["right_child"]))
+            # Learner splits in v.T()-transformed feature space; serialize(..., scaled=True) keeps those thresholds verbatim.
+            return (features[t["split_feature"]],float(t["threshold"]),convert(t["left_child"]),convert(t["right_child"]))
         node=convert(tree)
         for i,c,more in reversed([(16,.5,True),(15,.5,False),(0,7.5,True),(1,.5,False),(8,np.log1p(.5),True),(9,np.log1p(4),True)]):
             z=np.zeros((1,30));z[0,i]=c;c=float(v.T(z)[0,i])
