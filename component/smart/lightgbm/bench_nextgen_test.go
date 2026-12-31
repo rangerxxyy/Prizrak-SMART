@@ -1,0 +1,188 @@
+package lightgbm
+
+import (
+	"encoding/binary"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/vernesong/leaves"
+)
+
+func nextgenDir(tb testing.TB) string {
+	tb.Helper()
+	dir := os.Getenv("SMART_NEXTGEN_DIR")
+	if dir == "" {
+		tb.Skip("SMART_NEXTGEN_DIR not set; skipping NextGen parity/benchmark test")
+	}
+	return dir
+}
+
+func TestNextGenParity100k(t *testing.T) {
+	dir := nextgenDir(t)
+	f, err := os.Open(filepath.Join(dir, "parity_100k.bin"))
+	if err != nil {
+		t.Fatalf("open parity_100k.bin: %v", err)
+	}
+	defer f.Close()
+
+	var nVec, nFeat uint32
+	if err := binary.Read(f, binary.LittleEndian, &nVec); err != nil {
+		t.Fatalf("read nVec: %v", err)
+	}
+	if err := binary.Read(f, binary.LittleEndian, &nFeat); err != nil {
+		t.Fatalf("read nFeat: %v", err)
+	}
+	if nVec < 100000 || nFeat != 30 {
+		t.Fatalf("unexpected header: nVec=%d nFeat=%d", nVec, nFeat)
+	}
+
+	rawAll := make([]float64, int(nVec)*int(nFeat))
+	if err := binary.Read(f, binary.LittleEndian, rawAll); err != nil {
+		t.Fatalf("read raw features: %v", err)
+	}
+
+	modelNames := []string{"nextgen_lite", "nextgen_balanced", "nextgen_quality"}
+	for _, mname := range modelNames {
+		want := make([]float64, int(nVec))
+		if err := binary.Read(f, binary.LittleEndian, want); err != nil {
+			t.Fatalf("read preds for %s: %v", mname, err)
+		}
+
+		modelPath := filepath.Join(dir, "Model-"+mname+".bin")
+		tf, err := LoadTransformsFromModel(modelPath)
+		if err != nil {
+			t.Fatalf("%s: LoadTransformsFromModel: %v", mname, err)
+		}
+		ens, err := leaves.LGEnsembleFromFile(modelPath, false)
+		if err != nil {
+			t.Fatalf("%s: LGEnsembleFromFile: %v", mname, err)
+		}
+
+		maxAbs := 0.0
+		maxRel := 0.0
+		exactIEEE := 0
+		rowBuf := make([]float64, int(nFeat))
+		for i := 0; i < int(nVec); i++ {
+			copy(rowBuf, rawAll[i*int(nFeat):(i+1)*int(nFeat)])
+			transformed := tf.ApplyTransforms(rowBuf)
+			got := ens.PredictSingle(transformed, 0)
+			if math.Float64bits(got) == math.Float64bits(want[i]) {
+				exactIEEE++
+			}
+			absErr := math.Abs(got - want[i])
+			relErr := absErr / math.Max(1e-12, math.Abs(want[i]))
+			if absErr > maxAbs {
+				maxAbs = absErr
+			}
+			if relErr > maxRel {
+				maxRel = relErr
+			}
+			if absErr > 1e-5 {
+				t.Fatalf("%s vec %d: Go=%.9f vs Py=%.9f (abs=%.9f)", mname, i, got, want[i], absErr)
+			}
+		}
+
+		// Boundary checks: zeros, NaN, +Inf, -Inf
+		for _, special := range []float64{0, math.NaN(), math.Inf(1), math.Inf(-1)} {
+			for j := range rowBuf {
+				rowBuf[j] = special
+			}
+			got := ens.PredictSingle(tf.ApplyTransforms(rowBuf), 0)
+			if math.IsNaN(got) || math.IsInf(got, 0) {
+				t.Fatalf("%s special=%v produced non-finite %v", mname, special, got)
+			}
+		}
+
+		t.Logf("PARITY_100K OK %-18s n=%d trees=%3d exact_ieee754=%d/%d max_abs=%.3e max_rel=%.3e",
+			mname, nVec, ens.NEstimators(), exactIEEE, nVec, maxAbs, maxRel)
+	}
+}
+
+func TestNextGenMemoryAndLoad(t *testing.T) {
+	dir := nextgenDir(t)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"stage2_pure_lite", filepath.Join(dir, "Model-stage2_pure_lite.bin")},
+		{"stage2_pure_balanced", filepath.Join(dir, "Model-stage2_pure_balanced.bin")},
+		{"stage2_corrected_balanced", filepath.Join(dir, "Model-stage2_corrected_balanced.bin")},
+		{"nextgen_lite", filepath.Join(dir, "Model-nextgen_lite.bin")},
+		{"nextgen_balanced", filepath.Join(dir, "Model-nextgen_balanced.bin")},
+		{"nextgen_quality", filepath.Join(dir, "Model-nextgen_quality.bin")},
+	}
+
+	for _, m := range models {
+		st, err := os.Stat(m.path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", m.name, err)
+		}
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		loadDur := time.Since(start)
+		if err != nil {
+			t.Fatalf("load %s: %v", m.name, err)
+		}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		var heapDelta int64
+		if after.HeapAlloc >= before.HeapAlloc {
+			heapDelta = int64(after.HeapAlloc - before.HeapAlloc)
+		}
+		t.Logf("LOAD %-26s file=%.2fMiB trees=%3d load=%v heap_delta=%.2fMiB",
+			m.name, float64(st.Size())/(1024*1024), ens.NEstimators(), loadDur, float64(heapDelta)/(1024*1024))
+		runtime.KeepAlive(ens)
+	}
+}
+
+func BenchmarkNextGenInference(b *testing.B) {
+	dir := nextgenDir(b)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"stage2_pure_lite", filepath.Join(dir, "Model-stage2_pure_lite.bin")},
+		{"stage2_pure_balanced", filepath.Join(dir, "Model-stage2_pure_balanced.bin")},
+		{"stage2_corrected_balanced", filepath.Join(dir, "Model-stage2_corrected_balanced.bin")},
+		{"nextgen_lite", filepath.Join(dir, "Model-nextgen_lite.bin")},
+		{"nextgen_balanced", filepath.Join(dir, "Model-nextgen_balanced.bin")},
+		{"nextgen_quality", filepath.Join(dir, "Model-nextgen_quality.bin")},
+	}
+
+	sample := make([]float64, 30)
+	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
+
+	for _, m := range models {
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		if err != nil {
+			b.Fatalf("load %s: %v", m.name, err)
+		}
+		b.Run("single/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink = ens.PredictSingle(sample, 0)
+			}
+			_ = sink
+		})
+		b.Run("parallel/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				var sink float64
+				for pb.Next() {
+					sink = ens.PredictSingle(sample, 0)
+				}
+				_ = sink
+			})
+		})
+	}
+}

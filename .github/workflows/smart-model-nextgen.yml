@@ -1,0 +1,76 @@
+name: SMART Model NextGen Research
+
+on:
+  push:
+    branches:
+      - exp/smart-model-nextgen
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Random seed"
+        required: false
+        default: "42"
+
+permissions:
+  contents: read
+
+jobs:
+  nextgen-research:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python ML dependencies
+        run: |
+          pip install --no-cache-dir lightgbm numpy scipy
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Download Original Teacher (Model-large.bin)
+        run: |
+          mkdir -p /tmp/smart-nextgen
+          curl -fsSL -o /tmp/smart-nextgen/Model-large.bin \
+            "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model-large.bin"
+
+      - name: Run NextGen ML Research & Optimization
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --out-dir /tmp/smart-nextgen \
+            --seed "${{ github.event.inputs.seed || '42' }}" | tee /tmp/smart-nextgen/nextgen_summary.txt
+
+      - name: Go 100k Parity & Memory Load Tests
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenMemoryAndLoad" | tee /tmp/smart-nextgen/go_parity_100k.txt
+
+      - name: Go Benchmarks (5 runs)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+        run: |
+          set -o pipefail
+          go test -bench=BenchmarkNextGenInference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_bench.txt
+
+      - name: Upload NextGen Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-model-nextgen-results
+          path: |
+            /tmp/smart-nextgen/Model-nextgen-*.bin
+            /tmp/smart-nextgen/Model-stage2_*.bin
+            /tmp/smart-nextgen/nextgen_report.json
+            /tmp/smart-nextgen/nextgen_summary.txt
+            /tmp/smart-nextgen/go_parity_100k.txt
+            /tmp/smart-nextgen/go_bench.txt
+            /tmp/smart-nextgen/env_versions.txt
+            /tmp/smart-nextgen/sha256sums.txt
