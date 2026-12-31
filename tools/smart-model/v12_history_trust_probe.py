@@ -9,7 +9,8 @@ import numpy as np
 import v12_short_transfer as v
 
 model_path=sys.argv[1] if len(sys.argv)>2 else None
-out_path=sys.argv[2] if len(sys.argv)>2 else sys.argv[1]\nm=v.lgb.Booster(model_file=model_path) if model_path else v.m
+out_path=sys.argv[2] if len(sys.argv)>2 else sys.argv[1]
+m=v.lgb.Booster(model_file=model_path) if model_path else v.m
 levels=np.array([0,1,2,4,8,16,32,64,128,256,512,1024,4096,16384],dtype=float)
 cases=("short","cold_history","burst","high_rtt","degraded","udp")
 report={"history_levels":levels.tolist(),"cases":{},"diagnostic_only":True}
