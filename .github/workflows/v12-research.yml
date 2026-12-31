@@ -8,15 +8,19 @@ permissions:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: pip install numpy==2.4.6 scipy==1.17.1 lightgbm==4.7.0
       - run: python -m compileall -q tools/smart-model
-      - run: python tools/smart-model/v12_short_transfer.py /tmp/v12-results
+      - name: Train and evaluate v1.2
+        run: python tools/smart-model/v12_short_transfer.py /tmp/v12-results
       - name: Matched transfer counterfactual audit
         run: |
           if test -f /tmp/v12-results/Candidate.bin; then
@@ -49,52 +53,40 @@ jobs:
             python tools/smart-model/v12_peak_export.py /tmp/v12-results
           fi
       - name: Go leaves parity on 100k vectors
+        if: success()
         run: |
           if test -f /tmp/v12-results/PRMC-experimental.bin; then
             mkdir -p /tmp/v12-go-parity
             cp /tmp/v12-results/PRMC-experimental.bin /tmp/v12-go-parity/Model-v12_prmc.bin
             python tools/smart-model/v12_go_parity_data.py /tmp/v12-go-parity/Model-v12_prmc.bin /tmp/v12-go-parity
-            SMART_NEXTGEN_DIR=/tmp/v12-go-parity SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k
-        run: |
-          cat /tmp/v12-results/report.json
-          python - <<'PY'
-          import json
-          r=json.load(open('/tmp/v12-results/report.json'))
-          print("SYNTHETIC_GATE_PASS:", r.get("synthetic_gate_pass", False))
-          print("CANDIDATE_SHA:", r.get("candidate_sha", "NONE"))
-          for t in r["validation"]:
-              print("AMPLITUDE", t["weights"][0], "PASS", t["pass"])
-              for case,v in t["metrics"].items():
-                  if case == "legacy_validation":
-                      print(case, v)
-                      continue
-                  print(case, {k: v["candidate"][k]-v["base"][k] for k in v["base"]}, "flips", v["block_flips"])
-          PY
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: v12-results
-          path: /tmp/v12-results
- -count=1 -v
+            SMART_NEXTGEN_DIR=/tmp/v12-go-parity SMART_PARITY_PREFIX=v12 go test ./component/smart/lightgbm -run '^TestNextGenParity100k$' -count=1 -v
+          else
+            echo "PRMC binary not exported; Go parity not applicable"
           fi
       - name: Report candidate acceptance
+        if: always()
         run: |
-          cat /tmp/v12-results/report.json
-          python - <<'PY'
-          import json
-          r=json.load(open('/tmp/v12-results/report.json'))
-          print("SYNTHETIC_GATE_PASS:", r.get("synthetic_gate_pass", False))
-          print("CANDIDATE_SHA:", r.get("candidate_sha", "NONE"))
-          for t in r["validation"]:
-              print("AMPLITUDE", t["weights"][0], "PASS", t["pass"])
-              for case,v in t["metrics"].items():
-                  if case == "legacy_validation":
-                      print(case, v)
-                      continue
-                  print(case, {k: v["candidate"][k]-v["base"][k] for k in v["base"]}, "flips", v["block_flips"])
-          PY
+          if test -f /tmp/v12-results/report.json; then
+            cat /tmp/v12-results/report.json
+          fi
+          if test -f /tmp/v12-results/peak-probe.json; then
+            python - <<'PY'
+            import json
+            r=json.load(open('/tmp/v12-results/peak-probe.json'))
+            print("SELECTED:", r.get("quantized_selected"))
+            print("FRESH_TARGET_PASS:", r.get("fresh_target_pass"))
+            print("FRESH_LEGACY:", r.get("fresh_legacy"))
+            PY
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v12-results
           path: /tmp/v12-results
+          if-no-files-found: warn
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-go-parity
+          path: /tmp/v12-go-parity
+          if-no-files-found: ignore
