@@ -1,0 +1,78 @@
+name: SMART v2 Stage 2 Experiment
+
+on:
+  push:
+    branches:
+      - exp/smart-v2-stage2
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Random seed for reproducibility"
+        required: false
+        default: "42"
+
+permissions:
+  contents: read
+
+jobs:
+  stage2-experiment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python ML dependencies
+        run: |
+          pip install --no-cache-dir lightgbm numpy scipy
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Download Original Teacher (Model-large.bin)
+        run: |
+          mkdir -p /tmp/smart-stage2
+          curl -fsSL -o /tmp/smart-stage2/Model-large.bin \
+            "https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model-large.bin"
+          ls -lh /tmp/smart-stage2/Model-large.bin
+
+      - name: Stage 1 Audit on Model-large.bin
+        run: |
+          python3 tools/smart-model/inspect_model.py /tmp/smart-stage2/Model-large.bin | tee /tmp/smart-stage2/teacher_audit.txt
+
+      - name: Stage 2 Train & Evaluate All Models
+        run: |
+          python3 tools/smart-model/train_v2.py \
+            --teacher /tmp/smart-stage2/Model-large.bin \
+            --out-dir /tmp/smart-stage2 \
+            --seed "${{ github.event.inputs.seed || '42' }}" | tee /tmp/smart-stage2/train_summary.txt
+
+      - name: Go Python-vs-Go Parity & Memory Load Tests
+        env:
+          SMART_STAGE2_DIR: /tmp/smart-stage2
+        run: |
+          go test -v ./component/smart/lightgbm -run "TestStage2PythonGoParity|TestStage2LoadMemoryAndSize" | tee /tmp/smart-stage2/go_parity_and_mem.txt
+
+      - name: Go Benchmarks (5 runs)
+        env:
+          SMART_STAGE2_DIR: /tmp/smart-stage2
+        run: |
+          go test -bench=BenchmarkStage2Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-stage2/go_bench.txt
+
+      - name: Upload Stage 2 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-v2-stage2-results
+          path: |
+            /tmp/smart-stage2/Model-*.bin
+            /tmp/smart-stage2/report.json
+            /tmp/smart-stage2/teacher_audit.txt
+            /tmp/smart-stage2/train_summary.txt
+            /tmp/smart-stage2/go_parity_and_mem.txt
+            /tmp/smart-stage2/go_bench.txt
+            /tmp/smart-stage2/env_versions.txt
+            /tmp/smart-stage2/sha256sums.txt
