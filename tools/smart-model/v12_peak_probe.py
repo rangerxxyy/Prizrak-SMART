@@ -8,9 +8,11 @@ from v12_monotonic_probe import audit
 
 m=v.lgb.Booster(model_file=sys.argv[1])
 def base(x): return m.predict(v.T(x),num_threads=1)
-def correction(x,amp,lo,hi):
+def correction(x,amp,lo,hi,steps=0):
     gate=(x[:,16]>.5)&(x[:,15]<=.5)&(x[:,1]<=.5)&(x[:,0]>=8)&(x[:,17]<=.002)&(x[:,18]<=.002)&(x[:,3]<=np.log1p(140))&(x[:,8]<=np.log1p(.25))&(x[:,8]>=np.log1p(4/1024))&(x[:,24]>np.log1p(2))
-    return gate*amp*np.clip((x[:,10]-np.log1p(lo))/(np.log1p(hi)-np.log1p(lo)),0,1)
+    z=np.clip((x[:,10]-np.log1p(lo))/(np.log1p(hi)-np.log1p(lo)),0,1)
+    if steps: z=np.floor(z*steps)/steps
+    return gate*amp*z
 def ladders(p,variant):
     rates=np.geomspace(13.7 if variant else 12.5,11800 if variant else 12500,53 if variant else 40)
     drops=[]
@@ -42,5 +44,21 @@ if valid:
     best=min(valid,key=lambda r:r["metrics"]["severity"])
     p=lambda x:base(x)+correction(x,best["amp"],best["lo"],best["hi"])
     report.update(selected=best,holdout_baseline=ladders(base,True),holdout_candidate=ladders(p,True),holdout_legacy=legacy(p,(391001,391011,391021)))
+# Compare deployable staircase residuals, not only continuous Python functions.
+def target_check(p,seed):
+    out=[]
+    for case in ("short","cold_history","burst","idle","high_rtt","degraded","udp"):
+        x,y=v.cohort(seed,case)
+        a,b=base(x),p(x)
+        out.append(dict(case=case,changed=int(np.sum(a!=b)),flips=int(np.sum((a<.4)!=(b<.4))),baseline=v.ranking(y,a),candidate=v.ranking(y,b)))
+    return out
+# Record both Pareto extremes and quantized variants for subsequent export.
+pareto=[r for r in valid if not any(s["metrics"]["inversions"]<=r["metrics"]["inversions"] and s["metrics"]["severity"]<=r["metrics"]["severity"] and s["metrics"]!=r["metrics"] for s in valid)]
+report["pareto"]=pareto
+report["quantized"]=[]
+for r in pareto:
+    for steps in (4,8,16,32):
+        p=lambda x:base(x)+correction(x,r["amp"],r["lo"],r["hi"],steps)
+        report["quantized"].append(dict(amp=r["amp"],lo=r["lo"],hi=r["hi"],steps=steps,validation=ladders(p,False),holdout=ladders(p,True),legacy=legacy(p,(481001,481011,481021)),target=target_check(p,482001)))
 Path(sys.argv[2]).write_text(json.dumps(report,indent=2))
 print(json.dumps(report,indent=2))
