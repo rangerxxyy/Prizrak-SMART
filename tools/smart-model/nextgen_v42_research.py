@@ -27,8 +27,8 @@ from nextgen_v41_research import (
     TransformsBlock,
     apply_transforms,
     estimate_eb_prior,
-    eval_groups_bootstrap,
-    generate_v41_dataset,
+    generate_v41_groups,
+    group_bootstrap_metrics,
     independent_eval_v41,
     parse_transforms,
     save_with_transforms,
@@ -180,7 +180,7 @@ def paired_group_bootstrap(
     eval_y: np.ndarray,
     pred_a: np.ndarray,
     pred_b: np.ndarray,
-    group_size: int = 8,
+    groups: np.ndarray,
     n_boot: int = 400,
     seed: int = 123,
 ) -> Dict[str, Dict[str, float]]:
@@ -188,37 +188,30 @@ def paired_group_bootstrap(
     Paired group bootstrap comparing Model A vs Model B on the exact same groups.
     Returns delta = A - B with 95% CI and two-sided p-value.
     """
-    n_groups = len(eval_y) // group_size
-    ya = eval_y[: n_groups * group_size].reshape(n_groups, group_size)
-    pa = pred_a[: n_groups * group_size].reshape(n_groups, group_size)
-    pb = pred_b[: n_groups * group_size].reshape(n_groups, group_size)
+    uniq_g = np.unique(groups)
+    n_groups = len(uniq_g)
+    na, paa, ra = np.zeros(n_groups), np.zeros(n_groups), np.zeros(n_groups)
+    nb, pab, rb = np.zeros(n_groups), np.zeros(n_groups), np.zeros(n_groups)
+    disc = 1.0 / np.log2(np.arange(2, 7))
 
-    def group_metrics(y_g, p_g):
-        # NDCG@5, Pairwise Acc, Regret per group
-        ng = y_g.shape[0]
-        ndcg = np.zeros(ng)
-        pacc = np.zeros(ng)
-        regret = np.zeros(ng)
-        disc = 1.0 / np.log2(np.arange(2, 7))
-        for i in range(ng):
-            yt = y_g[i]
-            yp = p_g[i]
+    for i, g in enumerate(uniq_g):
+        m = groups == g
+        yt = eval_y[m]
+        ypa = pred_a[m]
+        ypb = pred_b[m]
+        ideal = np.argsort(-yt)[:5]
+        idcg = np.sum(yt[ideal] * disc)
+
+        for yp, n_arr, p_arr, r_arr in ((ypa, na, paa, ra), (ypb, nb, pab, rb)):
             order = np.argsort(-yp)[:5]
-            ideal = np.argsort(-yt)[:5]
             dcg = np.sum(yt[order] * disc)
-            idcg = np.sum(yt[ideal] * disc)
-            ndcg[i] = dcg / idcg if idcg > 1e-12 else 1.0
-            regret[i] = float(np.max(yt) - yt[int(np.argmax(yp))])
-            # Pairwise accuracy
+            n_arr[i] = dcg / idcg if idcg > 1e-12 else 1.0
+            r_arr[i] = float(np.max(yt) - yt[int(np.argmax(yp))])
             diff_t = yt[:, None] - yt[None, :]
             diff_p = yp[:, None] - yp[None, :]
             mask = diff_t > 1e-6
             n_pairs = np.sum(mask)
-            pacc[i] = float(np.sum((diff_p > 0) & mask) / n_pairs) if n_pairs > 0 else 1.0
-        return ndcg, pacc, regret
-
-    na, paa, ra = group_metrics(ya, pa)
-    nb, pab, rb = group_metrics(ya, pb)
+            p_arr[i] = float(np.sum((diff_p > 0) & mask) / n_pairs) if n_pairs > 0 else 1.0
 
     d_ndcg = na - nb
     d_pacc = paa - pab
@@ -312,15 +305,29 @@ def main():
     teacher = lgb.Booster(model_file=args.teacher)
     v41_lite = lgb.Booster(model_file=args.v41_lite)
 
-    # 1. Generate exact v4.1 splits (train / val / held-out test / all-degraded / hard-idle / stall)
-    X_tr_raw, X_val_raw, X_te_raw, X_alldeg_raw, X_hard_idle_raw, X_stall_raw = generate_v41_dataset(seed=42)
+    # 1. Generate exact v4.1 splits (600 train / 200 val / 200 untouched test + 150 all-degraded)
+    X_raw, groups, labels = generate_v41_groups(1000, 25, 42, ood_shift=False)
+    m_tr, m_va, m_te = groups < 600, (groups >= 600) & (groups < 800), groups >= 800
+
+    X_tr_raw, X_val_raw, X_te_raw = X_raw[m_tr], X_raw[m_va], X_raw[m_te]
+    g_val, g_te = groups[m_va], groups[m_te]
+
+    X_alldeg_raw, g_alldeg, _ = generate_v41_groups(150, 20, 7070, ood_shift=False, all_degraded=True)
 
     X_tr = apply_transforms(X_tr_raw, tf)
     X_val = apply_transforms(X_val_raw, tf)
     X_te = apply_transforms(X_te_raw, tf)
     X_alldeg = apply_transforms(X_alldeg_raw, tf)
-    X_hard_idle = apply_transforms(X_hard_idle_raw, tf)
-    X_stall = apply_transforms(X_stall_raw, tf)
+
+    te_labels = [labels[i] for i in range(len(labels)) if m_te[i]]
+    va_labels = [labels[i] for i in range(len(labels)) if m_va[i]]
+    idle_va_idx = [i for i, lb in enumerate(va_labels) if lb.split(":")[0] in ("ssh_fast_srv", "ws_fast_srv", "dns_fast_srv", "short_http_fast_srv") and lb.endswith(":healthy_fast")]
+    stall_va_idx = [i for i, lb in enumerate(va_labels) if lb.endswith(":stall_16_20kb")]
+    idle_te_idx = [i for i, lb in enumerate(te_labels) if lb.split(":")[0] in ("ssh_fast_srv", "ws_fast_srv", "dns_fast_srv", "short_http_fast_srv") and lb.endswith(":healthy_fast")]
+    stall_te_idx = [i for i, lb in enumerate(te_labels) if lb.endswith(":stall_16_20kb")]
+
+    X_hard_idle_va, X_stall_va = X_val[idle_va_idx], X_val[stall_va_idx]
+    X_hard_idle, X_stall = X_te[idle_te_idx], X_te[stall_te_idx]
 
     # Zero out hash features in train/val so student never memorizes IDs
     X_tr_nh = X_tr.copy()
@@ -361,9 +368,9 @@ def main():
             m = train_lgb(X_tr_nh, y_tr_b, X_val_nh, y_val_b, n_trees=48, num_leaves=23, max_depth=5, seed=42)
             p_val = m.predict(X_val)
             p_ad = m.predict(X_alldeg)
-            val_m = eval_groups_bootstrap(eval_val, p_val, n_boot=100)
-            ad_m = eval_groups_bootstrap(eval_alldeg, p_ad, n_boot=100)
-            fpr, idle_mean, tpr = eval_stall_and_idle(m, X_hard_idle, X_stall)
+            val_m = group_bootstrap_metrics(p_val, eval_val, g_val, n_boot=100)
+            ad_m = group_bootstrap_metrics(p_ad, eval_alldeg, g_alldeg, n_boot=100)
+            fpr, idle_mean, tpr = eval_stall_and_idle(m, X_hard_idle_va, X_stall_va)
 
             ndcg5 = val_m["ndcg5_ci95"][0]
             regret = val_m["regret_ci95"][0]
@@ -446,8 +453,8 @@ def main():
     paired_vs_teacher = {}
 
     for k, m in all_models.items():
-        te_m = eval_groups_bootstrap(eval_te, preds_te[k], n_boot=300)
-        ad_m = eval_groups_bootstrap(eval_alldeg, preds_ad[k], n_boot=300)
+        te_m = group_bootstrap_metrics(preds_te[k], eval_te, g_te, n_boot=300)
+        ad_m = group_bootstrap_metrics(preds_ad[k], eval_alldeg, g_alldeg, n_boot=300)
         fpr, idle_mean, tpr = eval_stall_and_idle(m, X_hard_idle, X_stall)
         head_to_head[k] = {
             "heldout_test": te_m,
@@ -458,11 +465,11 @@ def main():
         }
         if k.startswith("v42_"):
             paired_vs_v41[k] = {
-                "heldout": paired_group_bootstrap(eval_te, preds_te[k], preds_te["v41_lite"]),
-                "all_degraded": paired_group_bootstrap(eval_alldeg, preds_ad[k], preds_ad["v41_lite"]),
+                "heldout": paired_group_bootstrap(eval_te, preds_te[k], preds_te["v41_lite"], g_te),
+                "all_degraded": paired_group_bootstrap(eval_alldeg, preds_ad[k], preds_ad["v41_lite"], g_alldeg),
             }
             paired_vs_teacher[k] = {
-                "heldout": paired_group_bootstrap(eval_te, preds_te[k], preds_te["original_teacher"]),
+                "heldout": paired_group_bootstrap(eval_te, preds_te[k], preds_te["original_teacher"], g_te),
             }
 
     # 7. Export 100,000-vector IEEE 754 parity file for all 6 v4.2 models
