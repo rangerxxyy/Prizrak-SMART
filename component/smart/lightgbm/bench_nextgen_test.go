@@ -44,6 +44,8 @@ func TestNextGenParity100k(t *testing.T) {
 		parityFileName = "parity_v44_100k.bin"
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v45" {
 		parityFileName = "parity_v45_100k.bin"
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v46" {
+		parityFileName = "parity_v46_100k.bin"
 	}
 	f, err := os.Open(filepath.Join(dir, parityFileName))
 	if err != nil {
@@ -84,6 +86,8 @@ func TestNextGenParity100k(t *testing.T) {
 		modelNames = []string{"v44_lite48", "v44_lite56", "v44_lite64", "v44_balanced80", "v44_quality128"}
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v45" {
 		modelNames = []string{"v45_lite48", "v45_lite56", "v45_lite64", "v45_balanced80", "v45_quality128"}
+	} else if os.Getenv("SMART_PARITY_PREFIX") == "v46" {
+		modelNames = []string{"v46_lite", "v46_balanced", "v46_quality"}
 	}
 	for _, mname := range modelNames {
 		want := make([]float64, int(nVec))
@@ -636,6 +640,82 @@ func BenchmarkNextGenV45Inference(b *testing.B) {
 		{"v45_lite64", filepath.Join(dir, "Model-v45_lite64.bin")},
 		{"v45_balanced80", filepath.Join(dir, "Model-v45_balanced80.bin")},
 		{"v45_quality128", filepath.Join(dir, "Model-v45_quality128.bin")},
+	}
+	sample := make([]float64, 30)
+	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
+
+	for _, m := range models {
+		ens, err := leaves.LGEnsembleFromFile(m.path, false)
+		if err != nil {
+			b.Fatalf("load %s: %v", m.name, err)
+		}
+		b.Run("single/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink = ens.PredictSingle(sample, 0)
+			}
+			_ = sink
+		})
+		b.Run("parallel/"+m.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				var sink float64
+				for pb.Next() {
+					sink = ens.PredictSingle(sample, 0)
+				}
+				_ = sink
+			})
+		})
+	}
+}
+
+
+func TestNextGenV46IsolatedMemory(t *testing.T) {
+	dir := nextgenDir(t)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v43_lite56", filepath.Join(dir, "Model-v43_lite56.bin")},
+		{"v45_balanced80", filepath.Join(dir, "Model-v45_balanced80.bin")},
+		{"v46_lite", filepath.Join(dir, "Model-v46_lite.bin")},
+		{"v46_balanced", filepath.Join(dir, "Model-v46_balanced.bin")},
+		{"v46_quality", filepath.Join(dir, "Model-v46_quality.bin")},
+	}
+	for _, m := range models {
+		cmd := exec.Command(os.Args[0], "-test.v", "-test.run=^TestNextGenV44MemWorker$")
+		cmd.Env = append(os.Environ(),
+			"SMART_MEM_MODEL_NAME="+m.name,
+			"SMART_MEM_MODEL_PATH="+m.path,
+		)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("subprocess %s failed: %v\n%s", m.name, err, string(out))
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, "V44_ISO_MEM") {
+				t.Log(strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+func BenchmarkNextGenV46Inference(b *testing.B) {
+	dir := nextgenDir(b)
+	models := []struct {
+		name string
+		path string
+	}{
+		{"original_teacher", filepath.Join(dir, "Model-large.bin")},
+		{"v41_lite", filepath.Join(dir, "Model-v41_lite.bin")},
+		{"v43_lite56", filepath.Join(dir, "Model-v43_lite56.bin")},
+		{"v45_balanced80", filepath.Join(dir, "Model-v45_balanced80.bin")},
+		{"v46_lite", filepath.Join(dir, "Model-v46_lite.bin")},
+		{"v46_balanced", filepath.Join(dir, "Model-v46_balanced.bin")},
+		{"v46_quality", filepath.Join(dir, "Model-v46_quality.bin")},
 	}
 	sample := make([]float64, 30)
 	sample[0], sample[1], sample[2], sample[3] = 0.5, -0.1, 0.2, 0.1
