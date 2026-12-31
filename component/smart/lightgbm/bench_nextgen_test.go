@@ -28,7 +28,7 @@ func nextgenDir(tb testing.TB) string {
 func TestNextGenParity100k(t *testing.T) {
 	dir := nextgenDir(t)
 	parityFileName := "parity_100k.bin"
-	if os.Getenv("SMART_PARITY_PREFIX") == "v3" {
+	if os.Getenv("SMART_PARITY_PREFIX") == "v12" {\n\t\tparityFileName = "parity_v12_100k.bin"\n\t} else if os.Getenv("SMART_PARITY_PREFIX") == "v3" {
 		parityFileName = "parity_v3_100k.bin"
 	} else if os.Getenv("SMART_PARITY_PREFIX") == "v31" {
 		parityFileName = "parity_v31_100k.bin"
