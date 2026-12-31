@@ -281,6 +281,7 @@ jobs:
             --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v47_summary.txt
 
       - name: Go 100k Parity & Isolated Subprocess Memory (v4.7 Family)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
           SMART_PARITY_PREFIX: v47
@@ -289,11 +290,34 @@ jobs:
           go test -v ./component/smart/lightgbm -run "TestNextGenParity100k|TestNextGenV47IsolatedMemory" | tee /tmp/smart-nextgen/go_v47_parity_mem.txt
 
       - name: Go Benchmarks (v4.7 Family, 5 runs)
+        if: ${{ inputs.run_legacy == true }}
         env:
           SMART_NEXTGEN_DIR: /tmp/smart-nextgen
         run: |
           set -o pipefail
           go test -bench=BenchmarkNextGenV47Inference -benchmem -count=5 -run=^$ ./component/smart/lightgbm | tee /tmp/smart-nextgen/go_v47_bench.txt
+
+      - name: Run Controlled Linux tc/netem Physical Network Experiments (210 runs)
+        run: |
+          set -o pipefail
+          sudo bash tools/smart-model/tc_netem_bench.sh /tmp/smart-nextgen/tc_netem_real_210.csv 30 | tee /tmp/smart-nextgen/tc_netem_log.txt
+
+      - name: Run NextGen v4.8 Physical tc/netem, Counterfactual & Recovery Pipeline
+        run: |
+          set -o pipefail
+          python3 tools/smart-model/nextgen_v48_research.py \
+            --teacher /tmp/smart-nextgen/Model-large.bin \
+            --v43-lite56 /tmp/smart-nextgen/Model-v43_lite56.bin \
+            --tc-csv /tmp/smart-nextgen/tc_netem_real_210.csv \
+            --out-dir /tmp/smart-nextgen | tee /tmp/smart-nextgen/v48_summary.txt
+
+      - name: Go 100k Parity (v4.8 Family)
+        env:
+          SMART_NEXTGEN_DIR: /tmp/smart-nextgen
+          SMART_PARITY_PREFIX: v48
+        run: |
+          set -o pipefail
+          go test -v ./component/smart/lightgbm -run "TestNextGenParity100k" | tee /tmp/smart-nextgen/go_v48_parity_100k.txt
 
       - name: Upload NextGen Artifacts
         uses: actions/upload-artifact@v4
@@ -311,7 +335,10 @@ jobs:
             /tmp/smart-nextgen/Model-v45_*.bin
             /tmp/smart-nextgen/Model-v46_*.bin
             /tmp/smart-nextgen/Model-v47_*.bin
+            /tmp/smart-nextgen/Model-v48_*.bin
             /tmp/smart-nextgen/Model-stage2_*.bin
+            /tmp/smart-nextgen/tc_netem_real_210.csv
+            /tmp/smart-nextgen/tc_netem_log.txt
             /tmp/smart-nextgen/nextgen_report.json
             /tmp/smart-nextgen/v3_report.json
             /tmp/smart-nextgen/v31_audit_report.json
@@ -323,6 +350,7 @@ jobs:
             /tmp/smart-nextgen/v45_report.json
             /tmp/smart-nextgen/v46_report.json
             /tmp/smart-nextgen/v47_report.json
+            /tmp/smart-nextgen/v48_report.json
             /tmp/smart-nextgen/nextgen_summary.txt
             /tmp/smart-nextgen/v3_summary.txt
             /tmp/smart-nextgen/v31_audit_summary.txt
@@ -334,6 +362,7 @@ jobs:
             /tmp/smart-nextgen/v45_summary.txt
             /tmp/smart-nextgen/v46_summary.txt
             /tmp/smart-nextgen/v47_summary.txt
+            /tmp/smart-nextgen/v48_summary.txt
             /tmp/smart-nextgen/go_parity_100k.txt
             /tmp/smart-nextgen/go_v3_parity_100k.txt
             /tmp/smart-nextgen/go_v31_parity_100k.txt
@@ -351,6 +380,7 @@ jobs:
             /tmp/smart-nextgen/go_v46_bench.txt
             /tmp/smart-nextgen/go_v47_parity_mem.txt
             /tmp/smart-nextgen/go_v47_bench.txt
+            /tmp/smart-nextgen/go_v48_parity_100k.txt
             /tmp/smart-nextgen/go_bench.txt
             /tmp/smart-nextgen/env_versions.txt
             /tmp/smart-nextgen/sha256sums.txt
