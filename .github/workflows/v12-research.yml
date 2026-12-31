@@ -73,6 +73,11 @@ jobs:
           if test -f /tmp/v12-results/peak-probe.json; then
             python tools/smart-model/v12_peak_export.py /tmp/v12-results
           fi
+      - name: Search history disagreement residual
+        run: |
+          if test -f /tmp/v12-results/PRMC-experimental.bin; then
+            python tools/smart-model/v12_history_residual.py /tmp/v12-results
+          fi
       - name: Go leaves parity on 100k vectors
         if: success()
         run: |
