@@ -8,7 +8,7 @@ permissions:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,6 +37,11 @@ jobs:
             python tools/smart-model/v12_monotonic_probe.py /tmp/v12-results/inversions.json /tmp/v12-results/Candidate.bin
           else
             python tools/smart-model/v12_monotonic_probe.py /tmp/v12-results/inversions.json
+          fi
+      - name: Search bounded peak correction
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_peak_probe.py /tmp/v12-results/Candidate.bin /tmp/v12-results/peak-probe.json
           fi
       - name: Report candidate acceptance
         run: |
