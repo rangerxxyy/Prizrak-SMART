@@ -60,5 +60,5 @@ for r in pareto:
     for steps in (4,8,16,32):
         p=lambda x:base(x)+correction(x,r["amp"],r["lo"],r["hi"],steps)
         report["quantized"].append(dict(amp=r["amp"],lo=r["lo"],hi=r["hi"],steps=steps,validation=ladders(p,False),holdout=ladders(p,True),legacy=legacy(p,(481001,481011,481021)),target=target_check(p,482001)))
-Path(sys.argv[2]).write_text(json.dumps(report,indent=2))
-print(json.dumps(report,indent=2))
+Path(sys.argv[2]).write_text(json.dumps(report,indent=2,default=lambda o:o.tolist() if isinstance(o,np.ndarray) else o.item() if isinstance(o,np.generic) else str(o)))
+print(json.dumps(report,indent=2,default=lambda o:o.tolist() if isinstance(o,np.ndarray) else o.item() if isinstance(o,np.generic) else str(o)))
