@@ -1,0 +1,14 @@
+lgbm-auto-update: true
+lgbm-update-interval: 168
+lgbm-url: "https://github.com/rangerxxyy/Prizrak-SMART/releases/latest/download/Model-SMART.bin"
+
+proxy-groups:
+  - name: "Smart [AUTO]"
+    type: smart
+    icon: "https://cdn-icons-png.flaticon.com/512/18263/18263538.png"
+    url: "http://cp.cloudflare.com/generate_204"
+    interval: 234
+    hidden: true
+    include-all: true
+    exclude-filter: "🇷🇺"
+    uselightgbm: true
