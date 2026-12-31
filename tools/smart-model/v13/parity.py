@@ -1,0 +1,30 @@
+import os, subprocess, sys, json, shutil, tempfile
+from pathlib import Path
+from cohorts import sha, Model
+
+root = Path(__file__).resolve().parents[3]
+for k, h in json.loads(Path("freeze.json").read_text()).items():
+    p = Path("finalists") / (k + ".bin")
+    assert sha(p) == h and p.stat().st_size <= 112640 and Model(p).m.num_trees() == 60
+    with tempfile.TemporaryDirectory() as d:
+        target = Path(d) / "Model-v12_prmc.bin"
+        shutil.copyfile(p, target)
+        subprocess.run(
+            [sys.executable, "../v12_go_parity_data.py", target, d], check=True
+        )
+        log = subprocess.check_output(
+            [
+                "go",
+                "test",
+                "./component/smart/lightgbm",
+                "-run",
+                "^TestNextGenParity100k$",
+                "-count=1",
+                "-v",
+            ],
+            cwd=root,
+            env=dict(os.environ, SMART_NEXTGEN_DIR=d, SMART_PARITY_PREFIX="v12"),
+            text=True,
+        )
+        print(k, h, log, flush=True)
+        assert "exact_ieee754=110000/110000 max_abs=0.000e+00" in log

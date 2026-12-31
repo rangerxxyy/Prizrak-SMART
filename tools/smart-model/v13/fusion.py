@@ -41,7 +41,7 @@ def fuse(model, target):
 
 
 if __name__ == "__main__":
-    for tag in ("focused", "small"):
+    for tag in ("focused", "small", "joint", "lean", "decay", "trim"):
         model = Model(out / (tag + "-full.bin"))
         f = fuse(model, tag + "-60")
         assert f.trees[:59] == BASE.trees[:59]

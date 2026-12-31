@@ -15,7 +15,7 @@ from optimize import (
 )
 
 
-def focused(prune=False):
+def focused(prune=False, volume=0.125):
     def latency():
         return levels(
             3, [25, 45, 65, 90, 115] if prune else [20, 35, 50, 65, 80, 95, 115, 130]
@@ -45,7 +45,7 @@ def focused(prune=False):
                 gate(time(), [(14, 0.0, False)]),
                 gate((14, np.log1p(3600), time(), time()), [(0, 7.5, True)]),
             ),
-            [(8, np.log1p(0.125), True), (12, np.log1p(6 / 60), False)],
+            [(8, np.log1p(volume), True), (12, np.log1p(6 / 60), False)],
         ),
     )
     udp = gate(
@@ -65,9 +65,11 @@ def focused(prune=False):
     )
 
 
-def experiment(prune):
-    tag = "small" if prune else "focused"
-    m, cols = assemble([focused(prune)], tag)
+def experiment(prune, joint=False, decay=False):
+    tag = ("lean" if prune else "joint") if joint else ("small" if prune else "focused")
+    if decay:
+        tag = "decay" if not prune else "trim"
+    m, cols = assemble([focused(prune, 0.25 if joint else 0.125)], tag)
     data = cases(131000, 48)
     pair = [pairs(x, y, m) for x, y in data.values()]
     G = np.array([-D[:, cols].T @ b / len(b) for D, b in pair])
@@ -89,6 +91,10 @@ def experiment(prune):
     end = I[edges[2:5] - 1]
     C = sp.vstack([C, B, -B, end, -end], format="csr")
     h = np.r_[h, np.zeros(len(B)), np.full(len(B), 0.025), np.zeros(6)]
+    if decay:
+        diff = I[edges[3] : edges[4]] - I[edges[2] : edges[3]]
+        C = sp.vstack([C, diff, -diff], format="csr")
+        h = np.r_[h, np.zeros(b), np.full(b, 0.012)]
     result = {}
     for idx, name in enumerate(["full"] if prune else ["full"] + tasks):
         keep = np.arange(len(tasks)) != idx - 1
@@ -115,5 +121,9 @@ def experiment(prune):
 
 
 if __name__ == "__main__":
-    experiment(False)
-    experiment(True)
+    import sys
+
+    for p in (False, True):
+        experiment(
+            p, "--joint" in sys.argv or "--decay" in sys.argv, "--decay" in sys.argv
+        )
