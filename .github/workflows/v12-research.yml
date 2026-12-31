@@ -42,6 +42,13 @@ jobs:
           else
             python tools/smart-model/v12_monotonic_probe.py /tmp/v12-results/inversions.json
           fi
+      - name: Probe history trust and stale-route shifts
+        run: |
+          if test -f /tmp/v12-results/Candidate.bin; then
+            python tools/smart-model/v12_history_trust_probe.py /tmp/v12-results/Candidate.bin /tmp/v12-results/history-trust.json
+          else
+            python tools/smart-model/v12_history_trust_probe.py /tmp/v12-results/history-trust.json
+          fi
       - name: Search bounded peak correction
         run: |
           if test -f /tmp/v12-results/Candidate.bin; then
