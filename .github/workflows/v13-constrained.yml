@@ -1,0 +1,31 @@
+name: SMART v1.3 constrained research
+on:
+  push:
+    branches: [exp/v1.3-joint]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/smart-model/v13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: |
+          mkdir -p inputs
+          gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python -m compileall -q . && python verify.py
+      - run: python parity.py
+
