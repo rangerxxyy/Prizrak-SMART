@@ -21,7 +21,7 @@ for i,case in enumerate(("short","cold_history","burst","idle","high_rtt","degra
     for _ in range(200):
         ix=rng.integers(0,len(y),size=len(y))
         metrics=v.ranking(scores[ix],y[ix])
-        for k in names:samples[k].append(float(metrics[k]))
+        for k in names:samples[k].append(float(np.mean(metrics[k])))
     report["scenarios"][case]={k:{
         "mean":float(np.mean(vals)),
         "ci95_low":float(np.quantile(vals,.025)),
