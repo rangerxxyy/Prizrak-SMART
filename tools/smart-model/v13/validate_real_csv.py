@@ -6,12 +6,13 @@ contain exactly 25 routes and utility must be a comparable per-route outcome.
 Without labels, this tool reports drift and inference diagnostics only.
 """
 import argparse
+import csv
 import json
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from scipy.stats import ks_2samp
 
 from cohorts import CLOCK, Model, group, save, sha
@@ -63,14 +64,23 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--output", default="real-telemetry-report.json")
     args = ap.parse_args()
-    frame = pd.read_csv(args.csv)
     cols = [f"f{i}" for i in range(30)]
-    missing = [c for c in cols if c not in frame.columns]
-    if missing:
-        raise SystemExit("CSV missing required feature columns: " + ", ".join(missing))
-    x = frame[cols].to_numpy(dtype=np.float64)
-    if len(x) < 25 or not np.isfinite(x).all():
-        raise SystemExit("Need at least 25 rows of finite feature values")
+    with Path(args.csv).open("r", newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames is None:
+            raise SystemExit("CSV has no header")
+        missing = [c for c in cols if c not in reader.fieldnames]
+        if missing:
+            raise SystemExit("CSV missing required feature columns: " + ", ".join(missing))
+        rows = list(reader)
+    if len(rows) < 25:
+        raise SystemExit("Need at least 25 rows")
+    try:
+        x = np.asarray([[float(row[c]) for c in cols] for row in rows], dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"Feature columns must be numeric: {exc}")
+    if not np.isfinite(x).all():
+        raise SystemExit("Feature columns contain non-finite values")
     candidate = Model(args.model)
     if candidate.tf.raw_block != CLOCK.tf.raw_block:
         raise SystemExit("model transform block differs from Clock")
@@ -81,22 +91,25 @@ def main():
     for i, col in enumerate(cols):
         drift[col] = {"psi": psi(reference[:, i], x[:, i]),
                       "ks_pvalue": float(ks_2samp(reference[:, i], x[:, i]).pvalue)}
-    labeled = "utility" in frame.columns and "group_id" in frame.columns
+    labeled = all(c in rows[0] for c in ("utility", "group_id"))
     metrics = None
     if labeled:
-        if frame["group_id"].isna().any() or frame["utility"].isna().any():
+        if any(not row["group_id"] or not row["utility"] for row in rows):
             raise SystemExit("group_id and utility cannot contain missing values")
-        sizes = frame.groupby("group_id", sort=False).size()
-        if not (sizes == 25).all():
+        sizes = Counter(row["group_id"] for row in rows)
+        if any(size != 25 for size in sizes.values()):
             raise SystemExit("Every labelled group_id must contain exactly 25 rows")
-        utility = frame["utility"].to_numpy(dtype=np.float64)
+        try:
+            utility = np.asarray([float(row["utility"]) for row in rows], dtype=np.float64)
+        except ValueError as exc:
+            raise SystemExit(f"utility must be numeric: {exc}")
         if not np.isfinite(utility).all():
             raise SystemExit("utility contains non-finite values")
         metrics = {"clock": ranking_metrics(base_pred, utility),
                    "candidate": ranking_metrics(pred, utility)}
     result = {
         "csv": str(Path(args.csv)),
-        "rows": int(len(frame)),
+        "rows": int(len(rows)),
         "candidate_sha256": sha(candidate.path),
         "candidate_bytes": candidate.path.stat().st_size,
         "labelled_ranking_available": labeled,
