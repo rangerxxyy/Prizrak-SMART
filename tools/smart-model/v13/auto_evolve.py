@@ -124,8 +124,14 @@ def main():
                 frozen_leaves=set()
                 for _cohorts,counters in protected:
                     for left,right in counters.values():
+                        # Fail closed if a future counterfactual starts modifying a
+                        # feature used by the residual expert or its outer gate.
+                        np.testing.assert_array_equal(
+                            e.T(left)[:,stable_features],e.T(right)[:,stable_features]
+                        )
                         left_ok=(left[:,feature]>cut)==side
                         right_ok=(right[:,feature]>cut)==side
+                        np.testing.assert_array_equal(left_ok,right_ok)
                         left_ids=np.full(len(left),-1,dtype=np.int32)
                         right_ids=np.full(len(right),-1,dtype=np.int32)
                         if left_ok.any():
