@@ -32,7 +32,8 @@ jobs:
           New-Item -ItemType Directory -Force inputs,out | Out-Null
       - name: Compile all AEE modules
         run: |
-          python -m py_compile auto_evolve.py cohorts.py evaluate.py optimize.py residual.py v14_leaf.py maximum.py evolution.py
+          Get-ChildItem -Filter *.py | ForEach-Object { python -m py_compile $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          python -m py_compile ..\\evolution.py
       - name: Import AEE without v1.2
         run: |
           python -c 'import cohorts, evaluate, optimize, residual; print("AEE imports without v1.2: OK")'
