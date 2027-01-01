@@ -18,11 +18,8 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt optuna
-      - run: |
-          mkdir -p inputs out
-          gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: mkdir -p inputs out
+      - run: python -c "import cohorts, evaluate, optimize, residual; print('AEE imports without v1.2: OK')"
       - run: python -m py_compile auto_evolve.py
       - run: python auto_evolve.py --trials 2 --threads 2
       - run: python auto_evolve.py --resume --trials 1 --threads 2
