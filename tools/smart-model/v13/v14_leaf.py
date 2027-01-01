@@ -15,10 +15,13 @@ def main():
     a = np.arange(len(x))
     b = a//25*25 + (a%25+7)%25
     dy, dp = y[a]-y[b], p[a]-p[b]
-    keep = (np.abs(dy)>0.04) & (dy*dp<=0)
+    wrong = (np.abs(dy)>0.04) & (dy*dp<=0)
+    correct = (dy*dp>0) & (np.abs(dp)<0.08)
+    keep = wrong | correct
     A = base.matrix(x)
     D = A[a[keep]]-A[b[keep]]
-    target = np.clip(0.35*dy[keep]-dp[keep],-0.1,0.1)
+    target = np.where(wrong[keep],np.clip(0.35*dy[keep]-dp[keep],-0.1,0.1),0.0)
+    protect = correct[keep]
     # Restrict to leaves in the existing route-calibration trees.
     ids = np.arange(base.offset[68],base.offset[73])
     D = D[:,ids]
@@ -42,8 +45,11 @@ def main():
         save("out/v14-leaf.json",{"status":"no feasible free leaves"})
         return
     D = D[:,free]
-    fits = [lsq_linear(sparse.vstack([D, sparse.eye(len(free))*r]).tocsr(),
-                     np.r_[target,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto").x for r in (12,16,24,32)]
+    fits=[]
+    for penalty in (2,8,32,128):
+        w=np.where(protect,penalty,1.0)
+        fits.append(lsq_linear(sparse.vstack([D.multiply(w[:,None]), sparse.eye(len(free))*16]).tocsr(),
+                     np.r_[target*w,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto").x)
     raw = base.path.read_text()
     header, rest = raw.split("tree_sizes=",1)
     trees, footer = rest.split("end of trees",1)
@@ -75,7 +81,7 @@ def main():
             reasons=[]
             if b["veto"]: reasons.append("veto")
             if any(b["flips"]): reasons.append("threshold")
-            if e.guard(a["legacy"],b["legacy"]): reasons.append("legacy_guard")
+            reasons.extend("guard_"+v for v in e.guard(a["legacy"],b["legacy"]))
             if b["counter"]!=a["counter"]: reasons.append("counter")
             if b["scores"]!=a["scores"]: reasons.append("cohort")
             if b["legacy"]["ad"]>a["legacy"]["ad"]: reasons.append("ad")
