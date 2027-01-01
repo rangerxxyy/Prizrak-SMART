@@ -202,18 +202,46 @@ sealed class ManagerForm : Form
     async Task StartAsync()
     {
         if(busy || !File.Exists(VenvPython))return;
-        // A status check creates an empty history.sqlite. Its mere existence does NOT
-        // mean an AEE study exists. Resume only when Optuna DB or committed trials exist.
-        var probe="import pathlib,sqlite3; p=pathlib.Path('aee-state'); h=p/'history.sqlite'; o=p/'optuna-v2.sqlite'; n=0; "
-            +"db=sqlite3.connect(h) if h.exists() else None; "
-            +"n=db.execute('SELECT count(*) FROM trials_v2').fetchone()[0] if db and db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials_v2'\").fetchone() else 0; "
-            +"print('AEE_HAS_STATE=' + str(o.exists() or n>0)); "
-            +"db.close() if db else None";
+        // Use a helper file instead of an inline -c expression: Windows command-line
+        // quoting strips nested SQL quotes and can turn the probe into invalid Python.
+        var probePath=Path.Combine(Work,"aee_state_probe.py");
+        var probeCode="""
+import sqlite3
+from pathlib import Path
+
+root = Path("aee-state")
+history = root / "history.sqlite"
+optuna = root / "optuna-v2.sqlite"
+history_trials = 0
+optuna_trials = 0
+
+if history.exists():
+    with sqlite3.connect(history) as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials_v2'"
+        ).fetchone()
+        if exists:
+            history_trials = db.execute("SELECT COUNT(*) FROM trials_v2").fetchone()[0]
+
+if optuna.exists():
+    with sqlite3.connect(optuna) as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials'"
+        ).fetchone()
+        if exists:
+            optuna_trials = db.execute("SELECT COUNT(*) FROM trials").fetchone()[0]
+
+print(f"AEE_HAS_STATE={history_trials > 0 or optuna_trials > 0}")
+print(f"HISTORY_TRIALS={history_trials}")
+print(f"OPTUNA_TRIALS={optuna_trials}")
+""";
+        await File.WriteAllTextAsync(probePath,probeCode);
         var hasState=false;
         try {
-            var output=await CaptureAsync(VenvPython,"-c \""+probe+"\"",Work);
+            var output=await CaptureAsync(VenvPython,"aee_state_probe.py",Work);
             hasState=output.Contains("AEE_HAS_STATE=True",StringComparison.OrdinalIgnoreCase);
-            Log(hasState ? "Найдено существующее состояние обучения — продолжение." : "Новых trial ещё нет — запускаю первое обучение без --resume.");
+            Log(hasState ? "Найдено существующее состояние обучения — продолжение." : "Обучающих trial нет — запускаю первое обучение без --resume.");
+            Log(output.Trim());
         } catch(Exception ex) {
             Log("Не удалось определить состояние обучения: "+ex.Message);
             MessageBox.Show(this,"Не удалось безопасно определить состояние AEE. Обучение не запущено.","Проверка состояния",MessageBoxButtons.OK,MessageBoxIcon.Warning);
