@@ -55,9 +55,12 @@ def main():
     study=optuna.create_study(study_name="aee-v2",storage="sqlite:///"+str((root/"optuna-v2.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
     # Recover interrupted optimizer transactions from the committed journal.
     for t in study.get_trials(deepcopy=False,states=(optuna.trial.TrialState.RUNNING,)):
-        row=db.execute("SELECT accepted,gain,model FROM trials_v2 WHERE id=?",(t.number,)).fetchone()
+        row=db.execute("SELECT accepted,gain,model,params FROM trials_v2 WHERE id=?",(t.number,)).fetchone()
         if row and row[0]:
             study.tell(t.number,[row[1],Path(row[2]).stat().st_size])
+        elif row:
+            checked=json.loads(row[3]).get("validated_seeds",0)
+            study.tell(t.number,[-1.0+0.9*checked/len(seeds),131073])
         else:
             study.tell(t.number,state=optuna.trial.TrialState.FAIL)
     large=source("large") if Path("inputs/large.bin").exists() else None
@@ -68,6 +71,11 @@ def main():
     if large:
         (root/"large-comparison.json").write_text(json.dumps(baseline,default=lambda v:v.tolist(),indent=2))
     deadline=float("inf") if args.continuous else time.monotonic()+args.hours*3600
+    # Learn which development seeds expose regressions earliest; all seeds remain mandatory.
+    failures={seed:0 for seed in seeds}
+    for (params,) in db.execute("SELECT params FROM trials_v2 WHERE accepted=0"):
+        failed=json.loads(params).get("failed_seed")
+        if failed in failures: failures[failed]+=1
     count=0
     while time.monotonic()<deadline and (not args.trials or count<args.trials):
         count+=1
@@ -98,6 +106,9 @@ def main():
             eligible=(x[:,feature]>cut)==side
         trial.set_user_attr("effective_gate_side",side)
         checked=0
+        seed_gains={}
+        failed_seed=None
+        trial_start=time.monotonic()
         reason=""; gain=0.; accepted=False; path=root/f"candidate-{idx}.bin"
         try:
             if operation=="append":
@@ -153,15 +164,8 @@ def main():
                         left_ok=(left[:,feature]>cut)==side
                         right_ok=(right[:,feature]>cut)==side
                         np.testing.assert_array_equal(left_ok,right_ok)
-                        left_ids=np.full(len(left),-1,dtype=np.int32)
-                        right_ids=np.full(len(right),-1,dtype=np.int32)
-                        if left_ok.any():
-                            left_ids[left_ok]=m.predict(e.T(left[left_ok])[:,stable_features],pred_leaf=True,num_threads=args.threads).ravel()
-                        if right_ok.any():
-                            right_ids[right_ok]=m.predict(e.T(right[right_ok])[:,stable_features],pred_leaf=True,num_threads=args.threads).ravel()
-                        asymmetric=left_ids!=right_ids
-                        frozen_leaves.update(left_ids[asymmetric & (left_ids>=0)].tolist())
-                        frozen_leaves.update(right_ids[asymmetric & (right_ids>=0)].tolist())
+                        # Identical transformed inputs and gate membership imply identical
+                        # leaf IDs in a deterministic tree. No duplicate prediction needed.
                 leaf_cursor=[0]
                 def node(t):
                     if "leaf_value" in t:
@@ -235,15 +239,17 @@ def main():
                 z,_=e.dataset(s)
                 if np.any((ref.predict(z)<.4)!=(candidate.predict(z)<.4)): raise ValueError("threshold")
             # Fast screening before full development suite.
-            for subset in ([seed] for seed in seeds):
+            for subset in ([seed] for seed in sorted(seeds,key=lambda seed:-failures[seed])):
                 result=run({"candidate":candidate},subset,False,reference_model=frozen)
                 for s in subset:
+                    failed_seed=s
                     key=str(s); c=result["candidate"][key]
                     for name,ref in (("frozen",frozen),("parent",parent)):
                         check(s,ref,baseline[name][key],c)
-                    gain+=baseline["parent"][key]["scores"][task]["regret"]-c["scores"][task]["regret"]
+                    seed_gains[s]=baseline["parent"][key]["scores"][task]["regret"]-c["scores"][task]["regret"]
                     checked+=1
-            gain/=len(seeds)
+                    failed_seed=None
+            gain=math.fsum(seed_gains[s] for s in seeds)/len(seeds)
             if gain<=1e-8 and not (operation=="prune" and gain>=0): raise ValueError("no meaningful regret gain")
             # Rotating development challenge, not a final holdout.
             fresh=[810000+idx*1000,810100+idx*1000]
@@ -255,11 +261,12 @@ def main():
         except (ValueError,AssertionError) as ex:
             reason=str(ex) or "assertion"
             gain=0.  # partial validation is not a comparable gain
+            if failed_seed is not None: failures[failed_seed]+=1
         if accepted:
             final=root/(sha(path)+".bin"); os.replace(path,final)
         else:
             path.unlink(missing_ok=True); final=None
-        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation,"effective_gate_side":side,"validated_seeds":checked}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
+        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation,"effective_gate_side":side,"validated_seeds":checked,"failed_seed":failed_seed,"elapsed_seconds":time.monotonic()-trial_start}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
         if accepted:
             study.tell(trial,[gain,final.stat().st_size])
             parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False,reference_model=frozen)["parent"]
