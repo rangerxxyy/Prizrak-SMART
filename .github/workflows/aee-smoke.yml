@@ -1,0 +1,33 @@
+name: AEE smoke
+on:
+  push:
+    branches: [exp/aee]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/smart-model/v13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt optuna
+      - run: |
+          mkdir -p inputs out
+          gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python -m py_compile auto_evolve.py
+      - run: python auto_evolve.py --trials 1 --threads 2
+      - run: python auto_evolve.py --status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aee-state
+          path: tools/smart-model/v13/aee-state/
