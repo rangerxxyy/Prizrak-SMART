@@ -15,8 +15,11 @@ def main():
     base=Model("finalists/local.bin")
     assert sha(base.path)=="9ab65a79ee96807b66fec265dcd2f1b9388dad175d3fa77bbc5073c34797ac3e"
     header, original, footer=blocks(base.path.read_text())
-    x=train_data()
-    p,y=base.predict(x),utility(x)
+    from cohorts import group
+    training=[group(s+i,name,400) for s in (301000,301100,301200,301300) for i,name in enumerate(("cold","uncertainty"))]
+    x=np.vstack([a for a,y in training])
+    y=np.concatenate([y for a,y in training])
+    p=base.predict(x)
     pg,yg=p.reshape(-1,25),y.reshape(-1,25)
     dy=yg[:,:,None]-yg[:,None,:]
     dp=pg[:,:,None]-pg[:,None,:]
@@ -29,13 +32,12 @@ def main():
         z,_=e.dataset(s)
         q=base.predict(z)
         safety.append(z[abs(q-.4)<.06])
-        protected.extend([*[a for a,y in cases(s).values()],*[a for pair in cf(s+40,1000).values() for a in pair]])
+        protected.extend([*[a for name,(a,y) in cases(s).items() if name not in ("cold","uncertainty")],*[a for pair in cf(s+40,1000).values() for a in pair]])
     z=np.vstack(protected)
     safety=np.vstack(safety)
-    cols=[0,1,2,3,10,17,18,22]
+    cols=[0,1,2,3,8,10,12,14,17,18,22,24]
     models={"local":base}
-    for j,threshold in enumerate((.018,.025,.035,.045)):
-        gates=[(16,.5,True),(15,.5,False),(18,threshold,True)]
+    for j,gates in enumerate(([(0,1.5,False),(14,.001,False)],[(0,7.5,False)],[(0,15.5,False),(8,np.log1p(.004),False)])):
         ok=selected(x,gates)
         if ok.sum()<100: continue
         m=e.lgb.train(dict(objective="regression",learning_rate=.25,num_leaves=8,max_depth=4,min_data_in_leaf=30,num_threads=2,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(e.T(x[ok])[:,cols],target[ok]),num_boost_round=1)
@@ -72,7 +74,11 @@ def main():
         for s in map(str,known):
             a,b=result["local"][s],result[k][s]
             reasons=e.guard(a["legacy"],b["legacy"])
-            if b["veto"] or any(b["flips"]) or b["counter"]!=a["counter"] or b["scores"]!=a["scores"]: reasons.append("protection")
+            if b["veto"] or any(b["flips"]) or b["counter"]!=a["counter"] or any(b["scores"][name]!=a["scores"][name] for name in a["scores"] if name not in ("cold","uncertainty")): reasons.append("protection")
+            for name in ("cold","uncertainty"):
+                for metric in ("ndcg","pair","regret","below"):
+                    old,new=a["scores"][name].get(metric),b["scores"][name].get(metric)
+                    if old is not None and new is not None and (new>old if metric in ("regret","below") else new<old): reasons.append(name+"."+metric)
             if reasons: failures.append(s+":"+",".join(reasons))
         decisions[k]={"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,"ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
     save("out/v14-leaf.json",{"decisions":decisions,"results":result})
