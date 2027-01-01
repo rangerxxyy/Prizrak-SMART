@@ -1,0 +1,30 @@
+{
+  "cold": {
+    "ndcg": {
+      "wins": 158,
+      "losses": 5,
+      "ties": 237,
+      "sign_p_bonferroni": 4.77430508579045e-40
+    },
+    "regret": {
+      "wins": 40,
+      "losses": 4,
+      "ties": 356,
+      "sign_p_bonferroni": 5.1154302127542906e-08
+    },
+    "pair": {
+      "wins": 43,
+      "losses": 0,
+      "ties": 357,
+      "sign_p_bonferroni": 6.821210263296962e-13
+    }
+  },
+  "sha256": {
+    "eb": "42280f58402f8e5739e4b6043b35ff1dbda854e99f3f898c79491b93f238dded",
+    "wil": "85146b99bb229abd9baf6a1450aae8905e6938b2182420aa9d4b20c6605bb8d0",
+    "target": "e5058bb380f09fd8ac325176ff0818534aa52a69cdf5c2b50de9f43575be9b8d",
+    "age": "c42d8e645dbf5aa34061de8d80034892a1afac46b2aad28ab3998ccd2fc0e8ea",
+    "evidence": "e4e0afdce763caf6de6fc8157430d9137d394fb9351d6eeaa63990846b3f6442",
+    "clock": "55bd5b50941e0cc9714714bbcca1e86b7d8a971aca030fefd0046400bdba18a9"
+  }
+}
