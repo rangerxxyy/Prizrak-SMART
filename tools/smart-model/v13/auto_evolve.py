@@ -50,7 +50,7 @@ def main():
         else:
             study.tell(t.number,state=optuna.trial.TrialState.FAIL)
     large=source("large") if Path("inputs/large.bin").exists() else None
-    baseline=run({"frozen":frozen,"parent":parent,**({"large":large} if large else {})},seeds,False,"frozen")
+    baseline=run({"frozen":frozen,"parent":parent,**({"large":large} if large else {})},seeds,False,reference_model=frozen)
     # Cache protected rows once rather than regenerating them for every trial.
     protected=[(cases(s),cf(s+40,1000)) for s in seeds]
     if large:
@@ -157,7 +157,7 @@ def main():
             if gain<=1e-8 and not (operation=="prune" and gain>=0): raise ValueError("no meaningful regret gain")
             # Rotating development challenge, not a final holdout.
             fresh=[810000+idx*1000,810100+idx*1000]
-            rr=run({"parent":parent,"frozen":frozen,"candidate":candidate},fresh,False)
+            rr=run({"parent":parent,"frozen":frozen,"candidate":candidate},fresh,False,reference_model=frozen)
             for s in fresh:
                 for name,ref in (("frozen",frozen),("parent",parent)):
                     check(s,ref,rr[name][str(s)],rr["candidate"][str(s)])
@@ -171,7 +171,7 @@ def main():
         db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
         if accepted:
             study.tell(trial,[gain,final.stat().st_size])
-            parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False)["parent"]
+            parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False,reference_model=frozen)["parent"]
         else:
             study.tell(trial,[-1.0,131073])
         print(idx,task,accepted,reason,gain,flush=True)
