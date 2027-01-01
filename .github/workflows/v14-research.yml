@@ -36,3 +36,4 @@ jobs:
           go-version-file: go.mod
       - run: python special_eval.py ci
       - run: python parity.py clock
+      - run: python dense_parity.py

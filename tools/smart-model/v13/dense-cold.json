@@ -1,0 +1,77 @@
+{
+  "510000": {
+    "active": 3509,
+    "switches": 43,
+    "shorter": 43,
+    "wins": 43,
+    "losses": 0,
+    "delta": {
+      "ndcg": 0.0012041543930903919,
+      "regret": -0.0023740619984407587,
+      "pair": 0.00046019464827129985
+    },
+    "reordered_bits": 0,
+    "max_error": 0.0,
+    "changed_winners": 0
+  },
+  "510100": {
+    "active": 3798,
+    "switches": 36,
+    "shorter": 36,
+    "wins": 35,
+    "losses": 1,
+    "delta": {
+      "ndcg": 0.0013389218518718815,
+      "regret": -0.0018209740822550573,
+      "pair": 0.0006412777520576796
+    },
+    "reordered_bits": 0,
+    "max_error": 0.0,
+    "changed_winners": 0
+  },
+  "510200": {
+    "active": 3732,
+    "switches": 40,
+    "shorter": 40,
+    "wins": 38,
+    "losses": 2,
+    "delta": {
+      "ndcg": 0.001224271002836253,
+      "regret": -0.002252196230571985,
+      "pair": 0.0005403547359307446
+    },
+    "reordered_bits": 0,
+    "max_error": 0.0,
+    "changed_winners": 0
+  },
+  "510300": {
+    "active": 3559,
+    "switches": 36,
+    "shorter": 36,
+    "wins": 31,
+    "losses": 5,
+    "delta": {
+      "ndcg": 0.0010604339911122421,
+      "regret": -0.001373837081323957,
+      "pair": 0.0004735468713593979
+    },
+    "reordered_bits": 0,
+    "max_error": 0.0,
+    "changed_winners": 0
+  },
+  "510400": {
+    "active": 3788,
+    "switches": 33,
+    "shorter": 33,
+    "wins": 31,
+    "losses": 2,
+    "delta": {
+      "ndcg": 0.0011837496000494335,
+      "regret": -0.0018512393744453673,
+      "pair": 0.0005557556364594485
+    },
+    "reordered_bits": 0,
+    "max_error": 0.0,
+    "changed_winners": 0
+  }
+}
