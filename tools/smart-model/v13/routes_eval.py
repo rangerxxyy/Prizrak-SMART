@@ -23,7 +23,12 @@ if __name__ == "__main__":
     prefix = "uplink" if "--uplink" in sys.argv else "routes"
     if prefix == "uplink":
         seeds = list(range(219000, 219500, 100))
+    if "--volume" in sys.argv:
+        prefix = "volume"
+        seeds = list(range(229000, 229500, 100))
     models = load(prefix)
+    if prefix == "volume":
+        models["uplink"] = load("uplink")["uplink"]
     d = run(
         {k: source(k) for k in ("large", "v11", "v12")} | {"ordered": O} | models,
         seeds,
