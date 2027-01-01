@@ -24,7 +24,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: python -m py_compile auto_evolve.py
-      - run: python auto_evolve.py --trials 1 --threads 2
+      - run: python auto_evolve.py --trials 2 --threads 2
+      - run: python auto_evolve.py --resume --trials 1 --threads 2
+      - run: python auto_evolve.py --export-best
       - run: python auto_evolve.py --status
       - uses: actions/upload-artifact@v4
         if: always()
