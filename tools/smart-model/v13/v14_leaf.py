@@ -43,10 +43,11 @@ def main():
         z=np.vstack(protected)
         safety=np.vstack(safety)
         cols=[0,1,2,3,8,10,12,14,17,18,22,24]
-        for j,gates in enumerate(gate_sets):
+        for j,(gates,penalty,leaves) in enumerate((g,p,l) for g in gate_sets for p in (2,8,24) for l in (6,12)):
+            target=np.clip((np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+penalty*correct.sum(2))).ravel(),-.04,.04)
             ok=selected(x,gates)
             if ok.sum()<100: continue
-            m=e.lgb.train(dict(objective="regression",learning_rate=.25,num_leaves=8,max_depth=4,min_data_in_leaf=30,num_threads=2,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(e.T(x[ok])[:,cols],target[ok]),num_boost_round=1)
+            m=e.lgb.train(dict(objective="regression",learning_rate=.25,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=2,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(e.T(x[ok])[:,cols],target[ok]),num_boost_round=1)
             tree=m.dump_model()["tree_info"][0]["tree_structure"]
             eligible=selected(z,gates)
             frozen=set(m.predict(e.T(z[eligible])[:,cols],pred_leaf=True).ravel()) if eligible.any() else set()
@@ -61,7 +62,7 @@ def main():
                     hi=max(0.,min(.04,float(np.min(.399999-q[q<.4])))) if np.any(q<.4) else .04
                     return round(float(np.clip(float(t["leaf_value"])*scale,lo,hi)),7)
                 return (cols[t["split_feature"]],float(t["threshold"]),node(t["left_child"],scale),node(t["right_child"],scale))
-            for k,scale in enumerate((.0625,.125,.25,.5,1.0)):
+            for k,scale in enumerate((.0625,.125,.25)):
                 n=gate(node(tree,scale),[(i,scaled(i,v),b) for i,v,b in gates])
                 extra=e.serialize(n,len(original),True)
                 alltrees=original+[extra]
@@ -88,7 +89,7 @@ def main():
                     if old is not None and new is not None and (new>old if metric in ("regret","below") else new<old): reasons.append(name+"."+metric)
             if reasons: failures.append(s+":"+",".join(reasons))
         deltas={metric:float(np.mean([result[k][str(s)]["scores"][owners[k]][metric]-result["local"][str(s)]["scores"][owners[k]][metric] for s in known])) for metric in ("ndcg","pair","regret")}
-        decisions[k]={"metric_deltas":deltas,"task":owners[k],"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,"ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
+        decisions[k]={"improved":not failures and any(deltas[m]>0 for m in ("ndcg","pair")) or not failures and deltas["regret"]<0,"metric_deltas":deltas,"task":owners[k],"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,"ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
     save("out/v14-leaf.json",{"decisions":decisions,"results":result})
     print(decisions,flush=True)
 if __name__=="__main__":
