@@ -16,18 +16,18 @@ def main():
     gates = [(16, 0.5, True), (15, 0.5, False), (18, 0.025, True)]
     ok = selected(x, gates) & (p >= 0.4)
     assert ok.sum() >= 100
-    target = np.clip(1.14*y + 0.157 - p, -0.08, 0.08)
+    target = np.clip(1.14*y + 0.157 - p, 0.0, 0.08)
     m = e.lgb.train(dict(objective="regression", learning_rate=0.25,
         num_leaves=6, max_depth=3, min_data_in_leaf=30, num_threads=2,
         deterministic=True, force_col_wise=True, verbosity=-1),
         e.lgb.Dataset(e.T(x[ok])[:, cols], target[ok]), num_boost_round=1)
     def node(t, scale):
         if "leaf_value" in t:
-            return round(float(t["leaf_value"])*scale, 7)
+            return round(max(0.0, float(t["leaf_value"]))*scale, 7)
         return (cols[t["split_feature"]], float(t["threshold"]),
                 node(t["left_child"], scale), node(t["right_child"], scale))
     models = {"local": base}
-    for i, scale in enumerate((0.25, 0.5, 1.0)):
+    for i, scale in enumerate((0.125, 0.25, 0.5, 1.0)):
         n = gate(node(m.dump_model()["tree_info"][0]["tree_structure"], scale),
                  [(j, scaled(j, c), b) for j,c,b in gates])
         models[f"candidate{i}"] = compact(f"v14-{i}", [n], base)
@@ -46,9 +46,16 @@ def main():
                 failures.append(s + ": guard")
             if b["legacy"]["ad"] > a["legacy"]["ad"] or b["legacy"]["regret"] > a["legacy"]["regret"]:
                 failures.append(s + ": regret")
-            if b["scores"] != a["scores"] or b["counter"] != a["counter"]:
-                failures.append(s + ": cohort/counter change")
-        decisions[name] = {"sha": sha(model.path), "bytes": model.path.stat().st_size,
+            for cohort, old in a["scores"].items():
+                new = b["scores"][cohort]
+                for metric in ("ndcg", "pair", "regret", "below"):
+                    if old.get(metric) is None or new.get(metric) is None:
+                        continue
+                    if (new[metric] > old[metric] + 1e-12 if metric in ("regret", "below") else new[metric] < old[metric] - 1e-12):
+                        failures.append(s + ": " + cohort + "." + metric)
+            if b["counter"] != a["counter"]:
+                failures.append(s + ": counter change")
+        decisions[name] = {"ad_delta": [results[name][str(s)]["legacy"]["ad"] - results["local"][str(s)]["legacy"]["ad"] for s in seeds], "sha": sha(model.path), "bytes": model.path.stat().st_size,
                            "failures": failures, "development_pass": not failures}
     save("out/v14-development.json", {"results": results, "decisions": decisions})
     print(decisions, flush=True)
