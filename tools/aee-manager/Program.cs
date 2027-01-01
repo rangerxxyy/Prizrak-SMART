@@ -85,17 +85,20 @@ sealed class ManagerForm : Form
                 if(python==null) throw new Exception("Python установлен, но python.exe не найден. Перезапусти приложение.");
             }
             Log("Python: "+python);
-            var zip=Path.Combine(Root,"source.zip"); var extract=Path.Combine(Root,"extract");
-            Log("Загружаю исходники exp/aee с GitHub…");
-            using(var http=new HttpClient()) { http.Timeout=TimeSpan.FromMinutes(10); var bytes=await http.GetByteArrayAsync(RepoZip); await File.WriteAllBytesAsync(zip,bytes); }
-            if(Directory.Exists(extract))Directory.Delete(extract,true); Directory.CreateDirectory(extract);
-            ZipFile.ExtractToDirectory(zip,extract);
-            var folder=Directory.GetDirectories(extract).Single();
-            var newWork=Path.Combine(folder,"tools","smart-model","v13");
-            if(!File.Exists(Path.Combine(newWork,"auto_evolve.py")))throw new Exception("В архиве не найден auto_evolve.py");
-            Directory.CreateDirectory(Path.GetDirectoryName(Work)!);
-            if(Directory.Exists(Work))Directory.Delete(Work,true);
-            CopyDirectory(newWork,Work);
+            if(!File.Exists(Path.Combine(Work,"auto_evolve.py"))) {
+                var zip=Path.Combine(Root,"source.zip"); var extract=Path.Combine(Root,"extract");
+                Log("Загружаю исходники exp/aee с GitHub…");
+                using(var http=new HttpClient()) { http.Timeout=TimeSpan.FromMinutes(10); var bytes=await http.GetByteArrayAsync(RepoZip); await File.WriteAllBytesAsync(zip,bytes); }
+                if(Directory.Exists(extract))Directory.Delete(extract,true); Directory.CreateDirectory(extract);
+                ZipFile.ExtractToDirectory(zip,extract);
+                var folder=Directory.GetDirectories(extract).Single();
+                var newWork=Path.Combine(folder,"tools","smart-model","v13");
+                if(!File.Exists(Path.Combine(newWork,"auto_evolve.py")))throw new Exception("В архиве не найден auto_evolve.py");
+                Directory.CreateDirectory(Path.GetDirectoryName(Work)!);
+                CopyDirectory(newWork,Work);
+            } else {
+                Log("Исходники уже установлены — сохраняю существующие .venv и aee-state без перезаписи.");
+            }
             Log("Создаю виртуальное окружение…");
             if(await RunAsync(python,"-m venv .venv",Work)!=0)throw new Exception("Не удалось создать .venv");
             Log("Устанавливаю NumPy, SciPy, LightGBM, OSQP и Optuna…");
