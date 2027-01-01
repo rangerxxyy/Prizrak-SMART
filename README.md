@@ -4,8 +4,6 @@
 
 **57 деревьев · 95,6 КиБ**
 
-[Скачать модель](https://github.com/rangerxxyy/Prizrak-SMART/releases/latest/download/Model-SMART.bin) · [Релизы](https://github.com/rangerxxyy/Prizrak-SMART/releases)
-
 ---
 
 ## Быстрое подключение
