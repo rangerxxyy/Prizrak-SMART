@@ -40,6 +40,22 @@ jobs:
       - name: Verify frozen Clock baseline
         run: |
           python -c 'from cohorts import CLOCK, CLOCK_SHA256, sha; assert sha(CLOCK.path) == CLOCK_SHA256; assert len(CLOCK.trees) >= 80; print("Clock SHA and tree count:", CLOCK_SHA256, len(CLOCK.trees))'
+      - name: Run independent holdout against Clock
+        run: python validate_holdout.py --model finalists/clock.bin --output holdout-clock.json
+      - name: Generate labelled real-CSV fixture
+        run: |
+          @'
+          import csv
+          from cohorts import group
+          x, y = group(993001, "bulk", 1)
+          with open("telemetry-fixture.csv", "w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f)
+              w.writerow([f"f{i}" for i in range(30)] + ["group_id", "utility"])
+              for i in range(len(x)):
+                  w.writerow(list(x[i]) + ["fixture-0", float(y[i])])
+          '@ | python -
+      - name: Run real-CSV validator
+        run: python validate_real_csv.py --csv telemetry-fixture.csv --model finalists/clock.bin --output real-csv-fixture-report.json
       - name: Run one candidate
         run: python auto_evolve.py --trials 1 --threads 2 --state aee-state-ci
       - name: Resume persisted study
