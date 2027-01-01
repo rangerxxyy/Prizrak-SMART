@@ -1,6 +1,4 @@
 from routes import learn
-
-
 from tail import build, e, np, pack, save, shrink, train_data, utility, volume
 
 
@@ -9,7 +7,7 @@ def fit():
     nodes = [
         shrink(t["tree_structure"], {18: (0.025, np.inf)}) for t in high.trees[68:73]
     ]
-    # Preserve the high-loss scope and use a conditional estimate for the intermediate local.
+    # Preserve the high-loss scope and use a conditional estimate for the intermediate loss band.
     nodes = [(18, 0.025, 0.0, n) for n in nodes]
     conditions = [
         (18, 0.014, True),
