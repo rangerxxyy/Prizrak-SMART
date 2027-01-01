@@ -55,8 +55,6 @@ def main():
     protected=[(cases(s),cf(s+40,1000)) for s in seeds]
     if large:
         (root/"large-comparison.json").write_text(json.dumps(baseline,default=lambda v:v.tolist(),indent=2))
-    if len(parent.trees)>=96:
-        print("Tree budget exhausted; export finalist or start a separate research state."); return
     deadline=float("inf") if args.continuous else time.monotonic()+args.hours*3600
     count=0
     while time.monotonic()<deadline and (not args.trials or count<args.trials):
@@ -75,49 +73,63 @@ def main():
         side=trial.suggest_categorical("gate_side",[True,False])
         quantile=trial.suggest_float("gate_quantile",.1,.9)
         idx=trial.number
+        operation=trial.suggest_categorical("operation",["append","mutate","prune"])
+        if len(parent.trees)==80: operation="append"
+        elif len(parent.trees)>=96 and operation=="append": operation="mutate"
+        trial.set_user_attr("effective_operation",operation)
         x,y=group(710000+idx,task,400)
         p=parent.predict(x)
         cut=float(np.quantile(x[:,feature],quantile))
         eligible=(x[:,feature]>cut)==side
         reason=""; gain=0.; accepted=False; path=root/f"candidate-{idx}.bin"
         try:
-            if eligible.sum()<100: raise ValueError("insufficient gate coverage")
-            pg,yg=p.reshape(-1,25),y.reshape(-1,25)
-            dy=yg[:,:,None]-yg[:,None,:]; dp=pg[:,:,None]-pg[:,None,:]
-            wrong=(abs(dy)>.05)&(dy*dp<=0)
-            target=np.clip(np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+penalty*((dy*dp>0)&(abs(dp)<.08)).sum(2)),-.05,.05).ravel()
-            if strategy=="top1":
-                winner=yg.argmax(1); chosen=pg.argmax(1)
-                correction=np.zeros_like(pg)
-                rows=np.where(yg[np.arange(len(yg)),winner]-yg[np.arange(len(yg)),chosen]>.005)[0]
-                correction[rows,winner]=.05
-                correction[rows,chosen]=-.05
-                target=correction.ravel()
-            elif strategy=="calibrated":
-                # Fit relative utility within groups, not absolute score calibration.
-                target=np.clip(((yg-yg.mean(1,keepdims=True))-(pg-pg.mean(1,keepdims=True))).ravel(),-.05,.05)
-            target[abs(p-.4)<.08]=0.
-            tx=e.T(x)
-            m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
-            tree=m.dump_model()["tree_info"][0]["tree_structure"]
-            if "leaf_index" in tree: raise ValueError("constant tree")
-            # Freeze every leaf touched by non-target development cohorts or counterfactuals.
-            frozen_leaves=set()
-            for cohorts,counters in protected:
-                z=np.vstack([a for name,(a,_) in cohorts.items() if name!=task]+[a for pair in counters.values() for a in pair])
-                z=z[(z[:,feature]>cut)==side]
-                if len(z): frozen_leaves.update(m.predict(e.T(z),pred_leaf=True,num_threads=args.threads).ravel())
-            def node(t):
-                if "leaf_index" in t:
-                    return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
-                return (t["split_feature"],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
-            if len(frozen_leaves)>=m.dump_model()["tree_info"][0]["num_leaves"]: raise ValueError("all leaves protected")
-            h,b,f=blocks(parent.path.read_text())
-            n=gate(node(tree),[(feature,scaled(feature,cut),side)])
-            if not any(abs(float(v))>0 for v in re.search(r"(?m)^leaf_value=(.*)$",e.serialize(n,len(b),True))[1].split()): raise ValueError("zero residual")
-            extra=e.serialize(n,len(b),True)
-            extra=re.sub(r"(?m)^(internal_value|internal_weight|internal_count|leaf_count|leaf_weight|split_gain|shrinkage)=.*\n","",extra)
-            b.append(extra)
+            if operation=="append":
+                if eligible.sum()<100: raise ValueError("insufficient gate coverage")
+                pg,yg=p.reshape(-1,25),y.reshape(-1,25)
+                dy=yg[:,:,None]-yg[:,None,:]; dp=pg[:,:,None]-pg[:,None,:]
+                wrong=(abs(dy)>.05)&(dy*dp<=0)
+                target=np.clip(np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+penalty*((dy*dp>0)&(abs(dp)<.08)).sum(2)),-.05,.05).ravel()
+                if strategy=="top1":
+                    winner=yg.argmax(1); chosen=pg.argmax(1)
+                    correction=np.zeros_like(pg)
+                    rows=np.where(yg[np.arange(len(yg)),winner]-yg[np.arange(len(yg)),chosen]>.005)[0]
+                    correction[rows,winner]=.05
+                    correction[rows,chosen]=-.05
+                    target=correction.ravel()
+                elif strategy=="calibrated":
+                    # Fit relative utility within groups, not absolute score calibration.
+                    target=np.clip(((yg-yg.mean(1,keepdims=True))-(pg-pg.mean(1,keepdims=True))).ravel(),-.05,.05)
+                target[abs(p-.4)<.08]=0.
+                tx=e.T(x)
+                m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
+                tree=m.dump_model()["tree_info"][0]["tree_structure"]
+                if "leaf_index" in tree: raise ValueError("constant tree")
+                # Freeze every leaf touched by non-target development cohorts or counterfactuals.
+                frozen_leaves=set()
+                for cohorts,counters in protected:
+                    z=np.vstack([a for name,(a,_) in cohorts.items() if name!=task]+[a for pair in counters.values() for a in pair])
+                    z=z[(z[:,feature]>cut)==side]
+                    if len(z): frozen_leaves.update(m.predict(e.T(z),pred_leaf=True,num_threads=args.threads).ravel())
+                def node(t):
+                    if "leaf_index" in t:
+                        return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
+                    return (t["split_feature"],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
+                if len(frozen_leaves)>=m.dump_model()["tree_info"][0]["num_leaves"]: raise ValueError("all leaves protected")
+                h,b,f=blocks(parent.path.read_text())
+                n=gate(node(tree),[(feature,scaled(feature,cut),side)])
+                if not any(abs(float(v))>0 for v in re.search(r"(?m)^leaf_value=(.*)$",e.serialize(n,len(b),True))[1].split()): raise ValueError("zero residual")
+                extra=e.serialize(n,len(b),True)
+                extra=re.sub(r"(?m)^(internal_value|internal_weight|internal_count|leaf_count|leaf_weight|split_gain|shrinkage)=.*\n","",extra)
+                b.append(extra)
+            else:
+                h,b,f=blocks(parent.path.read_text())
+                slot=80+trial.suggest_int("mutation_slot",0,15)%(len(b)-80)
+                if operation=="prune":
+                    del b[slot]
+                    b=[re.sub(r"(?m)^Tree=\d+$",f"Tree={i}",t) if i>=80 else t for i,t in enumerate(b)]
+                else:
+                    factor=trial.suggest_float("mutation_factor",.5,1.5)
+                    b[slot]=re.sub(r"(?m)^leaf_value=(.*)$",lambda m:"leaf_value="+" ".join(format(float(v)*factor,".17g") for v in m[1].split()),b[slot])
             path.write_bytes((h+"tree_sizes="+" ".join(str(len(t)) for t in b)+"\n\n"+"".join(b)+"end of trees"+f).encode())
             candidate=Model(path)
             assert blocks(path.read_text())[1][:80]==original
@@ -142,7 +154,7 @@ def main():
                         check(s,ref,baseline[name][key],c)
                     gain+=baseline["parent"][key]["scores"][task]["regret"]-c["scores"][task]["regret"]
             gain/=len(seeds)
-            if gain<=1e-8: raise ValueError("no meaningful regret gain")
+            if gain<=1e-8 and not (operation=="prune" and gain>=0): raise ValueError("no meaningful regret gain")
             # Rotating development challenge, not a final holdout.
             fresh=[810000+idx*1000,810100+idx*1000]
             rr=run({"parent":parent,"frozen":frozen,"candidate":candidate},fresh,False)
@@ -156,14 +168,13 @@ def main():
             final=root/(sha(path)+".bin"); os.replace(path,final)
         else:
             path.unlink(missing_ok=True); final=None
-        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
+        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
         if accepted:
             study.tell(trial,[gain,final.stat().st_size])
             parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False)["parent"]
         else:
             study.tell(trial,[-1.0,131073])
         print(idx,task,accepted,reason,gain,flush=True)
-        if len(parent.trees)>=96: break
         if count%10==0: print("scheduler",history,flush=True)
 
 if __name__=="__main__":
