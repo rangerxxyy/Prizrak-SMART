@@ -31,7 +31,8 @@ def main():
         dy=yg[:,:,None]-yg[:,None,:]
         dp=pg[:,:,None]-pg[:,None,:]
         wrong=(abs(dy)>.04)&(dy*dp<=0)
-        target=np.clip((np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2))).ravel(),-.04,.04)
+        correct=(dy*dp>0)&(abs(dp)<.08)
+        target=np.clip((np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+8*correct.sum(2))).ravel(),-.04,.04)
         protected=[]
         safety=[]
         for s in known:
@@ -60,7 +61,7 @@ def main():
                     hi=max(0.,min(.04,float(np.min(.399999-q[q<.4])))) if np.any(q<.4) else .04
                     return round(float(np.clip(float(t["leaf_value"])*scale,lo,hi)),7)
                 return (cols[t["split_feature"]],float(t["threshold"]),node(t["left_child"],scale),node(t["right_child"],scale))
-            for k,scale in enumerate((.125,.25,.5,1.0,2.0)):
+            for k,scale in enumerate((.0625,.125,.25,.5,1.0)):
                 n=gate(node(tree,scale),[(i,scaled(i,v),b) for i,v,b in gates])
                 extra=e.serialize(n,len(original),True)
                 alltrees=original+[extra]
@@ -86,7 +87,8 @@ def main():
                     old,new=a["scores"][name].get(metric),b["scores"][name].get(metric)
                     if old is not None and new is not None and (new>old if metric in ("regret","below") else new<old): reasons.append(name+"."+metric)
             if reasons: failures.append(s+":"+",".join(reasons))
-        decisions[k]={"task":owners[k],"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,"ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
+        deltas={metric:float(np.mean([result[k][str(s)]["scores"][owners[k]][metric]-result["local"][str(s)]["scores"][owners[k]][metric] for s in known])) for metric in ("ndcg","pair","regret")}
+        decisions[k]={"metric_deltas":deltas,"task":owners[k],"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,"ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
     save("out/v14-leaf.json",{"decisions":decisions,"results":result})
     print(decisions,flush=True)
 if __name__=="__main__":
