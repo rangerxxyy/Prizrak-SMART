@@ -32,7 +32,7 @@ def main():
                        *[a for pair in cf(s+40,1000).values() for a in pair]])
         q = base.predict(z)
         critical = np.abs(q-0.4)<0.06
-        critical[len(z)-10000:] = True
+        critical[len(z)-34000:] = True
         frozen |= np.asarray(base.matrix(z[critical])[:,ids].sum(0)).ravel()>0
     free = np.flatnonzero(~frozen)
     print("free leaves",len(free),flush=True)
@@ -40,23 +40,23 @@ def main():
         save("out/v14-leaf.json",{"status":"no feasible free leaves"})
         return
     D = D[:,free]
-    fit = lsq_linear(sparse.vstack([D, sparse.eye(len(free))*4]).tocsr(),
-                     np.r_[target,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto")
-    delta = np.zeros(base.offset[-1])
-    delta[ids[free]] = fit.x
+    fits = [lsq_linear(sparse.vstack([D, sparse.eye(len(free))*r]).tocsr(),
+                     np.r_[target,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto").x for r in (4,16,64)]
     raw = base.path.read_text()
     header, rest = raw.split("tree_sizes=",1)
     trees, footer = rest.split("end of trees",1)
     blocks = ["Tree="+t for t in trees.split("Tree=")[1:]]
     models={"local":base}
-    for k,scale in enumerate((0.125,0.25,0.5,1.0)):
+    for k,(fit,scale) in enumerate((fit,scale) for fit in fits for scale in (0.125,0.5,1.0)):
+        delta = np.zeros(base.offset[-1])
+        delta[ids[free]] = fit*scale
         out=[]
         for i,block in enumerate(blocks):
-            d=delta[base.offset[i]:base.offset[i+1]]*scale
+            d=delta[base.offset[i]:base.offset[i+1]]
             def change(m):
                 values=m[1].split()
                 assert len(values)==len(d)
-                return "leaf_value="+" ".join(v if dv==0 else repr(float(v)+float(dv)) for v,dv in zip(values,d))
+                return "leaf_value="+" ".join(v if dv==0 else format(float(v)+float(dv),".10g") for v,dv in zip(values,d))
             out.append(re.sub(r"(?m)^leaf_value=(.*)$",change,block))
         path=Path(f"out/v14-leaf-{k}.bin")
         path.write_text(header+"tree_sizes="+" ".join(str(len(t)) for t in out)+"\n\n"+"".join(out)+"end of trees"+footer)
@@ -67,9 +67,10 @@ def main():
     for k,m in models.items():
         if k=="local": continue
         failures=[]
+        if m.path.stat().st_size>112640: failures.append("size")
         for s in map(str,known):
             a,b=result["local"][s],result[k][s]
-            if b["veto"] or any(b["flips"]) or e.guard(a["legacy"],b["legacy"]) or b["counter"]!=a["counter"] or b["scores"]!=a["scores"]:
+            if b["veto"] or any(b["flips"]) or e.guard(a["legacy"],b["legacy"]) or b["counter"]!=a["counter"] or b["scores"]!=a["scores"] or b["legacy"]["ad"]>a["legacy"]["ad"] or b["legacy"]["regret"]>a["legacy"]["regret"]:
                 failures.append(s)
         decisions[k]={"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,
                       "ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
