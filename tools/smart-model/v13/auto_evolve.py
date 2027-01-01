@@ -93,8 +93,8 @@ def main():
                     winner=yg.argmax(1); chosen=pg.argmax(1)
                     correction=np.zeros_like(pg)
                     rows=np.where(yg[np.arange(len(yg)),winner]-yg[np.arange(len(yg)),chosen]>.005)[0]
-                    correction[rows,winner]=.05
-                    correction[rows,chosen]=-.05
+                    correction[rows,winner[rows]]=.05
+                    correction[rows,chosen[rows]]=-.05
                     target=correction.ravel()
                 elif strategy=="calibrated":
                     # Fit relative utility within groups, not absolute score calibration.
