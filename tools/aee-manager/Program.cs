@@ -202,9 +202,25 @@ sealed class ManagerForm : Form
     async Task StartAsync()
     {
         if(busy || !File.Exists(VenvPython))return;
-        var args=$"auto_evolve.py --hours {(int)hours.Value} --threads {(int)threads.Value} --state aee-state";
-        if(File.Exists(Path.Combine(StateDir,"optuna-v2.sqlite")) || File.Exists(Path.Combine(StateDir,"history.sqlite"))) args+=" --resume";
-        await RunWorkerAsync(args,"Обучение запущено");
+        // A status check creates an empty history.sqlite. Its mere existence does NOT
+        // mean an AEE study exists. Resume only when Optuna DB or committed trials exist.
+        var probe="import pathlib,sqlite3; p=pathlib.Path('aee-state'); h=p/'history.sqlite'; o=p/'optuna-v2.sqlite'; n=0; "
+            +"db=sqlite3.connect(h) if h.exists() else None; "
+            +"n=db.execute('SELECT count(*) FROM trials_v2').fetchone()[0] if db and db.execute(\\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials_v2'\\").fetchone() else 0; "
+            +"print('AEE_HAS_STATE=' + str(o.exists() or n>0)); "
+            +"db.close() if db else None";
+        var hasState=false;
+        try {
+            var output=await CaptureAsync(VenvPython,"-c \\""+probe+"\\"",Work);
+            hasState=output.Contains("AEE_HAS_STATE=True",StringComparison.OrdinalIgnoreCase);
+            Log(hasState ? "Найдено существующее состояние обучения — продолжение." : "Новых trial ещё нет — запускаю первое обучение без --resume.");
+        } catch(Exception ex) {
+            Log("Не удалось определить состояние обучения: "+ex.Message);
+            MessageBox.Show(this,"Не удалось безопасно определить состояние AEE. Обучение не запущено.","Проверка состояния",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            return;
+        }
+        var args=$"auto_evolve.py --hours {(int)hours.Value} --threads {(int)threads.Value} --state aee-state"+(hasState?" --resume":"");
+        await RunWorkerAsync(args,hasState?"Продолжение обучения":"Первый запуск обучения");
     }
     async Task RunStatusAsync() { await RunWorkerAsync("auto_evolve.py --status --state aee-state","Проверка состояния"); }
     async Task ExportAsync() { await RunWorkerAsync("auto_evolve.py --export-best --state aee-state","Экспорт лучшего кандидата"); }
@@ -255,6 +271,18 @@ sealed class ManagerForm : Form
         return null;
     }
     string ProcessVersion(string exe) { try { var p=Process.Start(new ProcessStartInfo(exe,"--version"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true}); var s=p!.StandardOutput.ReadToEnd()+p.StandardError.ReadToEnd();p.WaitForExit();return s.Replace("Python ","").Trim();}catch{return "";} }
+    async Task<string> CaptureAsync(string file,string args,string cwd)
+    {
+        using var p=new Process { StartInfo=new ProcessStartInfo { FileName=file,Arguments=args,WorkingDirectory=cwd,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true } };
+        var stdout=p.StartInfo.RedirectStandardOutput ? p.StandardOutput : null;
+        p.Start();
+        var outputTask=p.StandardOutput.ReadToEndAsync();
+        var errorTask=p.StandardError.ReadToEndAsync();
+        await p.WaitForExitAsync();
+        var output=await outputTask; var error=await errorTask;
+        if(p.ExitCode!=0) throw new Exception(error.Length>0?error:output);
+        return output+"\n"+error;
+    }
     async Task<int> RunAsync(string file,string args,string cwd)
     {
         Log("> "+Path.GetFileName(file)+" "+args);
