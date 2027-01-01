@@ -1,5 +1,5 @@
 """Autonomous append-only SMART research. Run from v13. No release writes."""
-import argparse, hashlib, json, os, re, sqlite3, time, urllib.request
+import argparse, json, os, re, sqlite3, time
 from pathlib import Path
 
 def main():
@@ -12,6 +12,7 @@ def main():
     ap.add_argument("--resume",action="store_true")
     ap.add_argument("--export-best",action="store_true")
     args=ap.parse_args()
+    if args.threads<1 or args.hours<=0 or args.trials<0: ap.error("invalid resource limits")
     root=Path("aee-state"); root.mkdir(exist_ok=True)
     db=sqlite3.connect(root/"history.sqlite",timeout=30)
     db.execute("CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY, task TEXT, params TEXT, accepted INTEGER, reason TEXT, gain REAL, model TEXT)")
@@ -23,7 +24,7 @@ def main():
         import shutil
         shutil.copyfile(best[0] if best else "finalists/clock.bin",root/"Model-experimental.bin"); return
     os.environ["OMP_NUM_THREADS"]=str(max(1,args.threads))
-    from cohorts import Model,e,np,group,cases,cf,sha
+    from cohorts import Model,e,np,group,cases,cf,sha,source
     from evaluate import run
     from v14_leaf import blocks
     from residual import gate
@@ -37,7 +38,21 @@ def main():
     seeds=[s for start in (229000,232000,239000,249000,259000,269000,405000) for s in range(start,start+500,100)]
     tasks=["short","bulk","udp","idle","cold","stale","reliability","peak","balance","uncertainty","history","loss"]
     study=optuna.create_study(study_name="aee-v1",storage="sqlite:///"+str((root/"optuna.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
-    baseline=run({"frozen":frozen,"parent":parent},seeds,False,"frozen")
+    # Recover interrupted optimizer transactions from the committed journal.
+    for t in study.get_trials(deepcopy=False,states=(optuna.trial.TrialState.RUNNING,)):
+        row=db.execute("SELECT accepted,gain,model FROM trials WHERE id=?",(t.number,)).fetchone()
+        if row and row[0]:
+            study.tell(t.number,[row[1],Path(row[2]).stat().st_size])
+        else:
+            study.tell(t.number,state=optuna.trial.TrialState.FAIL)
+    large=source("large") if Path("inputs/large.bin").exists() else None
+    baseline=run({"frozen":frozen,"parent":parent,**({"large":large} if large else {})},seeds,False,"frozen")
+    # Cache protected rows once rather than regenerating them for every trial.
+    protected=[(cases(s),cf(s+40,1000)) for s in seeds]
+    if large:
+        (root/"large-comparison.json").write_text(json.dumps(baseline,default=lambda v:v.tolist(),indent=2))
+    if len(parent.trees)>=96:
+        print("Tree budget exhausted; export finalist or start a separate research state."); return
     deadline=float("inf") if args.continuous else time.monotonic()+args.hours*3600
     count=0
     while time.monotonic()<deadline and (not args.trials or count<args.trials):
@@ -68,16 +83,18 @@ def main():
             if "leaf_index" in tree: raise ValueError("constant tree")
             # Freeze every leaf touched by non-target development cohorts or counterfactuals.
             frozen_leaves=set()
-            for s in seeds:
-                z=np.vstack([a for name,(a,_) in cases(s).items() if name!=task]+[a for pair in cf(s+40,1000).values() for a in pair])
+            for cohorts,counters in protected:
+                z=np.vstack([a for name,(a,_) in cohorts.items() if name!=task]+[a for pair in counters.values() for a in pair])
                 z=z[(z[:,feature]>cut)==side]
                 if len(z): frozen_leaves.update(m.predict(e.T(z),pred_leaf=True,num_threads=args.threads).ravel())
             def node(t):
                 if "leaf_index" in t:
                     return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
                 return (t["split_feature"],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
+            if len(frozen_leaves)>=m.dump_model()["tree_info"][0]["num_leaves"]: raise ValueError("all leaves protected")
             h,b,f=blocks(parent.path.read_text())
             n=gate(node(tree),[(feature,scaled(feature,cut),side)])
+            if not any(abs(float(v))>0 for v in re.search(r"(?m)^leaf_value=(.*)$",e.serialize(n,len(b),True))[1].split()): raise ValueError("zero residual")
             extra=e.serialize(n,len(b),True)
             extra=re.sub(r"(?m)^(internal_value|internal_weight|internal_count|leaf_count|leaf_weight|split_gain|shrinkage)=.*\n","",extra)
             b.append(extra)
@@ -124,8 +141,9 @@ def main():
             study.tell(trial,[gain,final.stat().st_size])
             parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False)["parent"]
         else:
-            study.tell(trial,state=optuna.trial.TrialState.PRUNED)
+            study.tell(trial,[-1.0,131073])
         print(idx,task,accepted,reason,gain,flush=True)
+        if len(parent.trees)>=96: break
 
 if __name__=="__main__":
     try: main()
