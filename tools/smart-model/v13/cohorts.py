@@ -82,8 +82,20 @@ def source(name):
     return Model(p)
 
 
-BASE = source("v12")
-assert BASE.tf.raw_block == e.tf.raw_block
+CLOCK_SHA256 = "55bd5b50941e0cc9714714bbcca1e86b7d8a971aca030fefd0046400bdba18a9"
+CLOCK = Model(Path("finalists") / "clock.bin")
+assert sha(CLOCK.path) == CLOCK_SHA256, "v1.4 Clock baseline SHA-256 mismatch"
+assert CLOCK.tf.raw_block == e.tf.raw_block
+# Compatibility alias for v13 research modules: BASE now means v1.4 Clock.
+# Historical references are opt-in and never required to import or train AEE.
+BASE = CLOCK
+
+
+def legacy_reference(name="v12"):
+    path = Path("inputs") / (name + ".bin")
+    if not path.is_file():
+        return None
+    return source(name)
 tasks = [
     "short",
     "bulk",
