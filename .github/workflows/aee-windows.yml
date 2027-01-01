@@ -1,0 +1,54 @@
+name: AEE Windows smoke
+on:
+  push:
+    branches: [exp/aee]
+    paths:
+      - "tools/smart-model/v13/**"
+      - ".github/workflows/aee-windows.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tools/smart-model/v13
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: "x64"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt optuna
+      - name: Confirm no legacy model is present
+        run: |
+          if (Test-Path inputs/v12.bin) { throw "Test must run without v1.2" }
+          New-Item -ItemType Directory -Force inputs,out | Out-Null
+      - name: Compile all AEE modules
+        run: |
+          python -m py_compile auto_evolve.py cohorts.py evaluate.py optimize.py residual.py v14_leaf.py maximum.py evolution.py
+      - name: Import AEE without v1.2
+        run: |
+          python -c 'import cohorts, evaluate, optimize, residual; print("AEE imports without v1.2: OK")'
+      - name: Verify frozen Clock baseline
+        run: |
+          python -c 'from cohorts import CLOCK, CLOCK_SHA256, sha; assert sha(CLOCK.path) == CLOCK_SHA256; assert len(CLOCK.trees) >= 80; print("Clock SHA and tree count:", CLOCK_SHA256, len(CLOCK.trees))'
+      - name: Run one candidate
+        run: python auto_evolve.py --trials 1 --threads 2 --state aee-state-ci
+      - name: Resume persisted study
+        run: python auto_evolve.py --resume --trials 1 --threads 2 --state aee-state-ci
+      - name: Export and inspect state
+        run: |
+          python auto_evolve.py --export-best --state aee-state-ci
+          python auto_evolve.py --status --state aee-state-ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aee-windows-smoke-state
+          path: tools/smart-model/v13/aee-state-ci/
