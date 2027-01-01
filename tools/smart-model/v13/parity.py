@@ -10,7 +10,8 @@ from cohorts import Model, sha
 
 root = Path(__file__).resolve().parents[3]
 for k, h in (
-    json.loads(Path("special-freeze.json").read_text()) | json.loads(Path("local-freeze.json").read_text())
+    json.loads(Path("special-freeze.json").read_text())
+    | json.loads(Path("local-freeze.json").read_text())
     | json.loads(Path("tier-freeze.json").read_text())
     | json.loads(Path("reserve-freeze.json").read_text())
     | json.loads(Path("tail-freeze.json").read_text())
@@ -50,4 +51,3 @@ for k, h in (
         )
         print(k, h, log, flush=True)
         assert "exact_ieee754=110000/110000 max_abs=0.000e+00" in log
-
