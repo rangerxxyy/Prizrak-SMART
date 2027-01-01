@@ -29,7 +29,8 @@ sealed class ManagerForm : Form
     readonly Button export = new() { Text="Экспортировать лучшую модель", AutoSize=true, Enabled=false };
     Process? worker;
     string? python;
-    string Work => Path.Combine(Root,"tools","smart-model","v13");
+    string ModelRoot => Path.Combine(Root,"tools","smart-model");
+    string Work => Path.Combine(ModelRoot,"v13");
     string VenvPython => Path.Combine(Work,".venv","Scripts","python.exe");
     string StateDir => Path.Combine(Work,"aee-state");
     bool busy;
@@ -82,20 +83,23 @@ sealed class ManagerForm : Form
                 if(python==null) throw new Exception("Python установлен, но python.exe не найден. Перезапусти приложение.");
             }
             Log("Python: "+python);
-            if(!File.Exists(Path.Combine(Work,"auto_evolve.py"))) {
-                var zip=Path.Combine(Root,"source.zip"); var extract=Path.Combine(Root,"extract");
-                Log("Загружаю исходники exp/aee с GitHub…");
-                using(var http=new HttpClient()) { http.Timeout=TimeSpan.FromMinutes(10); var bytes=await http.GetByteArrayAsync(RepoZip); await File.WriteAllBytesAsync(zip,bytes); }
-                if(Directory.Exists(extract))Directory.Delete(extract,true); Directory.CreateDirectory(extract);
-                ZipFile.ExtractToDirectory(zip,extract);
-                var folder=Directory.GetDirectories(extract).Single();
-                var newWork=Path.Combine(folder,"tools","smart-model","v13");
-                if(!File.Exists(Path.Combine(newWork,"auto_evolve.py")))throw new Exception("В архиве не найден auto_evolve.py");
-                Directory.CreateDirectory(Path.GetDirectoryName(Work)!);
-                CopyDirectory(newWork,Work);
-            } else {
-                Log("Исходники уже установлены — сохраняю существующие .venv и aee-state без перезаписи.");
-            }
+            var zip=Path.Combine(Root,"source.zip"); var extract=Path.Combine(Root,"extract");
+            Log("Загружаю актуальные исходники exp/aee с GitHub…");
+            using(var http=new HttpClient()) { http.Timeout=TimeSpan.FromMinutes(10); var bytes=await http.GetByteArrayAsync(RepoZip); await File.WriteAllBytesAsync(zip,bytes); }
+            if(Directory.Exists(extract))Directory.Delete(extract,true); Directory.CreateDirectory(extract);
+            ZipFile.ExtractToDirectory(zip,extract);
+            var folder=Directory.GetDirectories(extract).Single();
+            var sourceModelRoot=Path.Combine(folder,"tools","smart-model");
+            if(!File.Exists(Path.Combine(sourceModelRoot,"evolution.py")) ||
+               !File.Exists(Path.Combine(sourceModelRoot,"v13","auto_evolve.py")) ||
+               !File.Exists(Path.Combine(sourceModelRoot,"v13","finalists","clock.bin")))
+                throw new Exception("В исходниках отсутствует evolution.py, auto_evolve.py или finalists/clock.bin.");
+            Directory.CreateDirectory(ModelRoot);
+            // Refresh code and required sibling modules, but preserve local venv and all training state.
+            CopySourcePreservingState(sourceModelRoot,ModelRoot);
+            if(!File.Exists(Path.Combine(ModelRoot,"evolution.py")))
+                throw new Exception("Не удалось установить обязательный tools/smart-model/evolution.py.");
+            Log("Исходники v13 и соседний evolution.py установлены; .venv и aee-state сохранены.");
             Log("Создаю виртуальное окружение…");
             if(await RunAsync(python,"-m venv .venv",Work)!=0)throw new Exception("Не удалось создать .venv");
             Log("Устанавливаю NumPy, SciPy, LightGBM, OSQP и Optuna…");
@@ -174,10 +178,20 @@ sealed class ManagerForm : Form
         p.OutputDataReceived+=(_,e)=>{if(e.Data!=null)Log(e.Data);}; p.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)Log("ERR: "+e.Data);};
         p.Start();p.BeginOutputReadLine();p.BeginErrorReadLine();await p.WaitForExitAsync();return p.ExitCode;
     }
-    static void CopyDirectory(string src,string dst)
+    static void CopySourcePreservingState(string src,string dst)
     {
         Directory.CreateDirectory(dst);
-        foreach(var f in Directory.GetFiles(src))File.Copy(f,Path.Combine(dst,Path.GetFileName(f)),true);
-        foreach(var d in Directory.GetDirectories(src))CopyDirectory(d,Path.Combine(dst,Path.GetFileName(d)));
+        foreach(var file in Directory.GetFiles(src))
+            File.Copy(file,Path.Combine(dst,Path.GetFileName(file)),true);
+        foreach(var dir in Directory.GetDirectories(src))
+        {
+            var name=Path.GetFileName(dir);
+            if(name.Equals(".venv",StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("aee-state",StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("__pycache__",StringComparison.OrdinalIgnoreCase) ||
+               name.Equals(".git",StringComparison.OrdinalIgnoreCase))
+                continue;
+            CopySourcePreservingState(dir,Path.Combine(dst,name));
+        }
     }
 }
