@@ -24,14 +24,17 @@ def main():
     target=np.clip((np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2))).ravel(),-.04,.04)
     known=[s for start in (229000,232000,239000,249000,259000,269000) for s in range(start,start+500,100)]
     protected=[]
+    safety=[]
     for s in known:
         z,_=e.dataset(s)
         q=base.predict(z)
-        protected.extend([z[abs(q-.4)<.06],*[a for a,y in cases(s).values()],*[a for pair in cf(s+40,1000).values() for a in pair]])
+        safety.append(z[abs(q-.4)<.06])
+        protected.extend([*[a for a,y in cases(s).values()],*[a for pair in cf(s+40,1000).values() for a in pair]])
     z=np.vstack(protected)
+    safety=np.vstack(safety)
     cols=[0,1,2,3,10,17,18,22]
     models={"local":base}
-    for j,threshold in enumerate((.025,.035,.045)):
+    for j,threshold in enumerate((.018,.025,.035,.045)):
         gates=[(16,.5,True),(15,.5,False),(18,threshold,True)]
         ok=selected(x,gates)
         if ok.sum()<100: continue
@@ -39,11 +42,18 @@ def main():
         tree=m.dump_model()["tree_info"][0]["tree_structure"]
         eligible=selected(z,gates)
         frozen=set(m.predict(e.T(z[eligible])[:,cols],pred_leaf=True).ravel()) if eligible.any() else set()
+        safe=selected(safety,gates)
+        sq=base.predict(safety[safe]) if safe.any() else np.array([])
+        sl=m.predict(e.T(safety[safe])[:,cols],pred_leaf=True).ravel() if safe.any() else np.array([])
         def node(t,scale):
             if "leaf_index" in t:
-                return 0.0 if t["leaf_index"] in frozen else round(float(t["leaf_value"])*scale,7)
+                if t["leaf_index"] in frozen: return 0.0
+                q=sq[sl==t["leaf_index"]]
+                lo=min(0.,max(-.04,float(np.max(.400001-q[q>=.4])))) if np.any(q>=.4) else -.04
+                hi=max(0.,min(.04,float(np.min(.399999-q[q<.4])))) if np.any(q<.4) else .04
+                return round(float(np.clip(float(t["leaf_value"])*scale,lo,hi)),7)
             return (cols[t["split_feature"]],float(t["threshold"]),node(t["left_child"],scale),node(t["right_child"],scale))
-        for k,scale in enumerate((.25,.5,1.0,2.0)):
+        for k,scale in enumerate((.125,.25,.5,1.0,2.0)):
             n=gate(node(tree,scale),[(i,scaled(i,v),b) for i,v,b in gates])
             extra=e.serialize(n,len(original),True)
             alltrees=original+[extra]
