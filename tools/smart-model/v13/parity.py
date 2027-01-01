@@ -10,13 +10,16 @@ from cohorts import Model, sha
 
 root = Path(__file__).resolve().parents[3]
 for k, h in (
-    json.loads(Path("tv-freeze.json").read_text())
+    json.loads(Path("routes-freeze.json").read_text())
+    | json.loads(Path("tv-freeze.json").read_text())
     | json.loads(Path("boundary-freeze.json").read_text())
     | json.loads(Path("prune-freeze.json").read_text())
     | json.loads(Path("maximum-freeze.json").read_text())
     | json.loads(Path("freeze.json").read_text())
     | json.loads(Path("ordered-freeze.json").read_text())
 ).items():
+    if sys.argv[1:] and k not in sys.argv[1:]:
+        continue
     p = Path("finalists") / (k + ".bin")
     assert sha(p) == h and p.stat().st_size <= 112640 and Model(p).m.num_feature() == 30
     with tempfile.TemporaryDirectory() as d:
