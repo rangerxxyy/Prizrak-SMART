@@ -97,11 +97,16 @@ def learn(x, p, y, g, rounds, leaves):
     ]
 
 
-def fit(duration=0.04, name="route", protect=True):
+def fit(duration=0.04, name="route", protect=True, collapse=False):
     x = train_data()
     p = base.predict(x)
     y = utility(x)
     a, b = gates(duration, protect)
+    if collapse:
+        b = [
+            (i, np.log1p(256) if i == 6 else 0.015 if i == 17 else c, more)
+            for i, c, more in b
+        ]
     l = learn(x, p, y, a, 8, 11)
     r = learn(x, p, y, b, 11, 16)
     from itertools import zip_longest
