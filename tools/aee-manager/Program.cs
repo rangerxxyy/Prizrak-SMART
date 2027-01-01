@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography.X509Certificates;
 
 internal static class Program
 {
@@ -75,9 +74,7 @@ sealed class ManagerForm : Form
                 Log("Python 3.13 не найден. Загружаю официальный установщик python.org…");
                 var installer=Path.Combine(Root,"python-3.13.12-amd64.exe");
                 using(var http=new HttpClient()) { http.Timeout=TimeSpan.FromMinutes(10); var bytes=await http.GetByteArrayAsync(PythonInstaller); await File.WriteAllBytesAsync(installer,bytes); }
-                var sig= X509Certificate.CreateFromSignedFile(installer);
-                var cert=new X509Certificate2(sig);
-                if(!cert.Subject.Contains("Python Software Foundation",StringComparison.OrdinalIgnoreCase)) throw new Exception("Подпись установщика не принадлежит Python Software Foundation. Установка отменена.");
+                if(!VerifyAuthenticode(installer)) throw new Exception("Authenticode-подпись установщика недействительна или издатель не Python Software Foundation. Установка отменена.");
                 Log("Подпись установщика проверена. Устанавливаю Python для текущего пользователя…");
                 var install=await RunAsync(installer,"/quiet InstallAllUsers=0 PrependPath=0 Include_launcher=1 Include_test=0",Root);
                 if(install!=0) throw new Exception("Установщик Python завершился с кодом "+install);
@@ -147,6 +144,15 @@ sealed class ManagerForm : Form
         SetState("Остановка",Color.Gold);
     }
 
+    bool VerifyAuthenticode(string file)
+    {
+        try {
+            var escaped=file.Replace("'","''");
+            var script="$s=Get-AuthenticodeSignature -LiteralPath '"+escaped+"'; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notlike '*Python Software Foundation*'){exit 1}; exit 0";
+            using var p=Process.Start(new ProcessStartInfo("powershell.exe","-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""+script.Replace("\"","\\\"")+"\""){UseShellExecute=false,CreateNoWindow=true});
+            p!.WaitForExit(); return p.ExitCode==0;
+        } catch { return false; }
+    }
     string? FindPython()
     {
         var candidates=new[]{
