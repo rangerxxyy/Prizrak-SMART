@@ -33,3 +33,8 @@ Dense хранит узлы в одном массиве, использует �
 ## Повторение
 
 Из текущего каталога с входами основного исследования выполнить python dense_cold.py и python dense_fusion.py. На Linux с Go и Python выполнить python dense_parity.py. Скрипт использует go test с overlay только для бенчмарка и проверки parity. Для ARM64 после python dense_overlay.py собрать GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go test -overlay=out/dense.json -c -o out/dense.arm64 ../../../component/smart/lightgbm. Для штатного варианта убрать overlay. Задать RB_MODEL и RB_CSV, запустить TestRouterBenchPerf. Для TestDenseReplay задать DENSE_ROWS и разместить рядом модели под именами local и clock. Сырые данные роутера в Git не включены. На ARM64 выполнены два сравнения Clock с Python по 110000 входов, включая отдельную серию 516001 с 39640 ненулевыми поправками. Оба совпали побитово.
+
+## Production integration
+
+The separately measured Mihomo integration, fallback behavior, ARM64 latency and Keenetic loopback A/B results are documented in [dense_production.md](dense_production.md). It distinguishes generated AOT execution from the standalone Dense benchmark and leaves fallback.
+

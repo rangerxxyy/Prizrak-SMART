@@ -1,0 +1,98 @@
+package lightgbm
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"github.com/metacubex/mihomo/component/smart"
+	"math"
+	"os"
+	"runtime"
+	"runtime/debug"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func rss() int {
+	runtime.GC()
+	debug.FreeOSMemory()
+	b, _ := os.ReadFile("/proc/self/status")
+	for _, s := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(s, "VmRSS:") {
+			n, _ := strconv.Atoi(strings.Fields(s)[1])
+			return n
+		}
+	}
+	return -1
+}
+func cpu() int64 {
+	var u syscall.Rusage
+	syscall.Getrusage(syscall.RUSAGE_SELF, &u)
+	return u.Utime.Nano() + u.Stime.Nano()
+}
+func probe(m *WeightModel, path string, initial int, start time.Time) {
+	load := time.Since(start).Microseconds()
+	after := rss()
+	f, err := os.Open(path)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = -1
+	r.LazyQuotes = true
+	r.Read()
+	var data []smart.ModelInput
+	for len(data) < 2000 {
+		rec, err := r.Read()
+		if err != nil {
+			break
+		}
+		if len(rec) < 30 {
+			continue
+		}
+		var x [30]float64
+		for j := range x {
+			x[j], _ = strconv.ParseFloat(rec[j], 64)
+		}
+		if x[0]+x[1] < 2 {
+			continue
+		}
+		// Invert numeric CSV fields. Omit private names and pin history time at zero.
+		data = append(data, smart.ModelInput{Success: int64(x[0]), Failure: int64(x[1]), ConnectTime: int64(math.Round(math.Expm1(x[2]))), Latency: int64(math.Round(math.Expm1(x[3]))), UploadTotal: math.Expm1(x[4]), HistoryUploadTotal: math.Expm1(x[5]), MaxuploadRate: math.Expm1(x[6]), HistoryMaxUploadRate: math.Expm1(x[7]), DownloadTotal: math.Expm1(x[8]), HistoryDownloadTotal: math.Expm1(x[9]), MaxdownloadRate: math.Expm1(x[10]), HistoryMaxDownloadRate: math.Expm1(x[11]), ConnectionDuration: math.Expm1(x[12]), HistoryConnectionDuration: math.Expm1(x[13]), IsUDP: x[15] > 0, IsTCP: x[16] > 0, LossRate: x[17], CumulLossRate: x[18], Host: "probe"+strconv.Itoa(len(data))+".test", DestPort: 443})
+	}
+	n := len(data)
+	for i := range data {
+		m.PredictWeight(&data[i], 1)
+	}
+	var ms, ms2 runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	c := cpu()
+	t := time.Now()
+	var sum float64
+	for j := 0; j < 20; j++ {
+		for i := range data {
+			p, _ := m.PredictWeight(&data[i], 1)
+			sum += p
+		}
+	}
+	elapsed := time.Since(t).Nanoseconds()
+	used := cpu() - c
+	runtime.ReadMemStats(&ms2)
+	times := make([]int64, 0, n*5)
+	for j := 0; j < 5; j++ {
+		for i := range data {
+			t := time.Now()
+			m.PredictWeight(&data[i], 1)
+			times = append(times, time.Since(t).Nanoseconds())
+		}
+	}
+	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
+	b, _ := json.Marshal(map[string]any{"dense": m.dense != nil, "rows": n, "rss_kib": after, "delta_kib": after - initial, "load_us": load, "mean_ns": float64(elapsed) / float64(20*n), "cpu_ns": used / int64(20*n), "alloc_per_call": float64(ms2.Mallocs-ms.Mallocs) / float64(20*n), "sum": sum, "p50": times[len(times)/2], "p95": times[len(times)*95/100], "p99": times[len(times)*99/100]})
+	if err := os.WriteFile(os.Getenv("PROBE_RESULT"), b, 0600); err != nil {
+		panic(err)
+	}
+}
+

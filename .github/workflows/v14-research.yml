@@ -38,3 +38,35 @@ jobs:
       - run: python parity.py clock
       - run: python dense_parity.py
       - run: python dense_cold.py && python dense_fusion.py
+  production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rangerxxyy/Prizrak-Core
+          ref: 6bebccd9931353aced9c98287d008114f9fcd3a4
+          path: core14
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - working-directory: tools/smart-model/v13
+        run: |
+          pip install -r requirements.txt
+          mkdir -p inputs out
+          gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
+          python dense_vectors.py
+          python dense_generate.py
+          gofmt -w out/dense_generated.go
+          cmp out/dense_generated.go ../../../core14/component/smart/lightgbm/dense_generated.go
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - working-directory: core14
+        run: |
+          export SMART_FIXTURES="$GITHUB_WORKSPACE/tools/smart-model/v13/finalists"
+          export SMART_LONG="$GITHUB_WORKSPACE/tools/smart-model/v13/out"
+          go test ./component/smart/... -count=1
+          go test -tags smart_dense_aot ./component/smart/... -count=1
