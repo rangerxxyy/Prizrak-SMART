@@ -22,8 +22,10 @@ def pack(nodes, name, threshold):
         # At accumulated loss > 0.014 both old branches contribute exactly zero.
         assert shrink(volume.trees[i]["tree_structure"], {18: (threshold, np.inf)}) == 0
         blocks[i] = e.serialize((18, threshold, old, node), i, True)
-    if name == "tier":
+    if name in ("tier", "local"):
         blocks = [b.replace(" 0.0 ", " 0 ").replace(" 0.0 ", " 0 ") for b in blocks]
+    if name == "local":
+        blocks = [b.replace("shrinkage=1\n", "") for b in blocks]
     data = (
         raw.split("tree_sizes=")[0]
         + "tree_sizes="

@@ -4,24 +4,29 @@ from tail import Model, Path, e, save, sha, volume
 
 
 def verify():
-    h = json.loads(Path("tier-freeze.json").read_text())["tier"]
-    m = Model("finalists/tier.bin")
+    h = json.loads(Path("local-freeze.json").read_text())["local"]
+    m = Model("finalists/local.bin")
     assert sha(m.path) == h and m.path.stat().st_size <= volume.path.stat().st_size
     assert (
         len(m.trees) == len(volume.trees) == 79
         and m.tf.raw_block == volume.tf.raw_block
     )
-    models = {"volume": volume, "tier": m}
+    models = {"volume": volume, "local": m}
     seeds = [
         *range(229000, 229500, 100),
         *range(239000, 239500, 100),
         *range(249000, 249500, 100),
         *range(259000, 259500, 100),
     ]
-    d = run(models, seeds, True, "volume")
+    dev = run(models, seeds, False, "volume")
+    fresh = list(range(269000, 269500, 100))
+    d = run(models, fresh, True, "volume")
+    for k in models:
+        d[k].update(dev[k])
+    seeds.extend(fresh)
     for s in map(str, seeds):
         old = d["volume"][s]
-        row = d["tier"][s]
+        row = d["local"][s]
         v = row["legacy"]
         veto = e.guard(old["legacy"], v)
         row["volume_veto"] = veto
@@ -34,4 +39,4 @@ def verify():
 
 
 if __name__ == "__main__":
-    save("tier-results.json", verify())
+    save("local-results.json", verify())
