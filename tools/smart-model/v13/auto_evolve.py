@@ -130,11 +130,27 @@ def main():
                 else:
                     factor=trial.suggest_float("mutation_factor",.5,1.5)
                     b[slot]=re.sub(r"(?m)^leaf_value=(.*)$",lambda m:"leaf_value="+" ".join(format(float(v)*factor,".17g") for v in m[1].split()),b[slot])
-            path.write_bytes((h+"tree_sizes="+" ".join(str(len(t)) for t in b)+"\n\n"+"".join(b)+"end of trees"+f).encode())
+            payload=(h+"tree_sizes="+" ".join(str(len(t)) for t in b)+"\n\n"+"".join(b)+"end of trees"+f).encode()
+            # Atomic candidate write: an interrupted process must never leave a partial model.
+            tmp=path.with_suffix(".tmp")
+            with tmp.open("wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp,path)
             candidate=Model(path)
             assert blocks(path.read_text())[1][:80]==original
             assert candidate.tf.raw_block==frozen.tf.raw_block
             if path.stat().st_size>131072 or len(b)>96: raise ValueError("resource budget")
+            # Structural inference budget: no more than +15% mean comparisons and
+            # no more than six additional worst-case tree decisions vs frozen Clock.
+            probe=x[:min(2000,len(x))]
+            base_cost=frozen.cost(probe)
+            candidate_cost=candidate.cost(probe)
+            if candidate_cost["mean_comparisons"]>base_cost["mean_comparisons"]*1.15:
+                raise ValueError("inference mean-comparison budget")
+            if candidate_cost["max_path_bound"]>base_cost["max_path_bound"]+6:
+                raise ValueError("inference worst-path budget")
             def check(s,ref,a,c):
                 if e.guard(a["legacy"],c["legacy"]) or c["veto"] or c["flips"]!=a["flips"] or c["counter"]!=a["counter"]: raise ValueError("legacy/counter guard "+str(s))
                 for name,metrics in a["scores"].items():
