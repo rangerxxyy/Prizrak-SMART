@@ -1,3 +1,5 @@
+> [Legacy, OOD и All-degraded Regret — Volume](ROUTES.md) · [Результаты](ROUTES-RESULTS.md)
+
 > [Продолжение исследования — Swift и Ramp](MAXIMUM.md) · [Новые измерения](MAXIMUM-RESULTS.md)
 
 # Prizrak-SMART v1.3 · Ordered-60

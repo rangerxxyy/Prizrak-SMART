@@ -26,5 +26,5 @@ jobs:
           gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: python -m compileall -q . && python verify.py && python check_maximum.py && python check_boundary.py
+      - run: python -m compileall -q . && python verify.py && python check_maximum.py && python check_boundary.py && python check_routes.py
       - run: python parity.py
