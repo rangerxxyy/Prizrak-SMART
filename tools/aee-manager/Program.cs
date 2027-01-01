@@ -206,7 +206,7 @@ sealed class ManagerForm : Form
         // mean an AEE study exists. Resume only when Optuna DB or committed trials exist.
         var probe="import pathlib,sqlite3; p=pathlib.Path('aee-state'); h=p/'history.sqlite'; o=p/'optuna-v2.sqlite'; n=0; "
             +"db=sqlite3.connect(h) if h.exists() else None; "
-            +"n=db.execute('SELECT count(*) FROM trials_v2').fetchone()[0] if db and db.execute(\\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials_v2'\\").fetchone() else 0; "
+            +"n=db.execute('SELECT count(*) FROM trials_v2').fetchone()[0] if db and db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='trials_v2'\").fetchone() else 0; "
             +"print('AEE_HAS_STATE=' + str(o.exists() or n>0)); "
             +"db.close() if db else None";
         var hasState=false;
@@ -274,7 +274,6 @@ sealed class ManagerForm : Form
     async Task<string> CaptureAsync(string file,string args,string cwd)
     {
         using var p=new Process { StartInfo=new ProcessStartInfo { FileName=file,Arguments=args,WorkingDirectory=cwd,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true } };
-        var stdout=p.StartInfo.RedirectStandardOutput ? p.StandardOutput : null;
         p.Start();
         var outputTask=p.StandardOutput.ReadToEndAsync();
         var errorTask=p.StandardError.ReadToEndAsync();
