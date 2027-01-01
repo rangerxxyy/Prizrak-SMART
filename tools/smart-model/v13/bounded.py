@@ -20,7 +20,7 @@ def retime(t, k):
     return i, c, retime(l, k), retime(r, k)
 
 
-def build(k, energy=False):
+def build(k, energy=False, variation=False):
     m = Model("finalists/" + k + ".bin")
     trees = [shrink(t["tree_structure"], {}) for t in m.trees]
     raw = m.path.read_text()
@@ -55,24 +55,50 @@ def build(k, energy=False):
     H = A.T @ A + 2 * sparse.eye(len(cols))
     limit = 0.105 if k == "swift" else 0.08
     qp = osqp.OSQP()
-    qp.setup(
-        P=sparse.csc_matrix(H + (0.03 * sparse.diags(H.diagonal()) if energy else 0)),
-        q=-(H @ weights[cols]),
-        A=sparse.eye(len(cols), format="csc"),
-        l=np.full(len(cols), -limit),
-        u=np.full(len(cols), limit),
-        eps_abs=1e-8,
-        eps_rel=1e-9,
-        verbose=False,
-    )
+    if variation:
+        # Positive and negative components. Weighted L1 bounds total change
+        # when guards turn off, including cancellation across trees.
+        Z = sparse.hstack([A, -A], format="csr")
+        count = H.diagonal() - 2
+        g = H @ weights[cols]
+        P = Z.T @ Z + 2 * sparse.eye(2 * len(cols))
+        q = np.r_[-g, g] + 0.006 * np.tile(count, 2)
+        qp.setup(
+            P=sparse.csc_matrix(P),
+            q=q,
+            A=sparse.eye(len(q), format="csc"),
+            l=np.zeros(len(q)),
+            u=np.full(len(q), limit),
+            eps_abs=1e-7,
+            eps_rel=1e-8,
+            verbose=False,
+            max_iter=30000,
+        )
+    else:
+        qp.setup(
+            P=sparse.csc_matrix(
+                H + (0.03 * sparse.diags(H.diagonal()) if energy else 0)
+            ),
+            q=-(H @ weights[cols]),
+            A=sparse.eye(len(cols), format="csc"),
+            l=np.full(len(cols), -limit),
+            u=np.full(len(cols), limit),
+            eps_abs=1e-8,
+            eps_rel=1e-9,
+            verbose=False,
+        )
     res = qp.solve(raise_error=True)
     assert res.info.status_val == 1
-    for col, v in zip(cols, res.x, strict=True):
+    xout = res.x[: len(cols)] - res.x[len(cols) :] if variation else res.x
+    for col, v in zip(cols, xout, strict=True):
         pos = spread.offset[60] + col
         idx = int(np.searchsorted(spread.offset, pos, "right") - 1)
         spread.m.set_leaf_output(idx, int(pos - spread.offset[idx]), float(round(v, 7)))
     e.h.save_with_transforms(spread.m, str(p), O.tf)
-    return compact(("energy-" if energy else "bounded-") + k, original=Model(p))
+    return compact(
+        ("tv-" if variation else "energy-" if energy else "bounded-") + k,
+        original=Model(p),
+    )
 
 
 def sweep(models, seed):

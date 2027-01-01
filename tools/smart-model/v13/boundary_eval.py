@@ -20,11 +20,21 @@ def load():
 
 if __name__ == "__main__":
     models = load()
+    import sys
+
+    prefix = "boundary"
+    if "--tv" in sys.argv:
+        prefix = "tv"
+        seeds = [189000, 189100, 189200]
+        for k, h in json.loads(Path("tv-freeze.json").read_text()).items():
+            m = Model("finalists/" + k + ".bin")
+            assert sha(m.path) == h
+            models[k] = m
     d = run(
         {k: source(k) for k in ["large", "v11", "v12"]} | models, seeds, True, "ordered"
     )
-    save("boundary-results.json", d)
+    save(prefix + "-results.json", d)
     save(
-        "boundary-shift.json",
+        prefix + "-shift.json",
         {s: {"sweep": sweep(models, s + 80), "shift": probe(models, s)} for s in seeds},
     )
