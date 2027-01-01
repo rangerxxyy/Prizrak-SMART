@@ -114,7 +114,7 @@ def main():
                 tx=e.T(x)[:,stable_features]
                 m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
                 tree=m.dump_model()["tree_info"][0]["tree_structure"]
-                if "leaf_index" in tree: raise ValueError("constant tree")
+                if "leaf_value" in tree: raise ValueError("constant tree")
                 # Protect paired counterfactuals without freezing every leaf merely
                 # because an unrelated task visits it. A counterfactual pair is unchanged
                 # when both rows either miss the gate or land in the same active leaf.
@@ -141,9 +141,14 @@ def main():
                         asymmetric=left_ids!=right_ids
                         frozen_leaves.update(left_ids[asymmetric & (left_ids>=0)].tolist())
                         frozen_leaves.update(right_ids[asymmetric & (right_ids>=0)].tolist())
+                leaf_cursor=[0]
                 def node(t):
-                    if "leaf_index" in t:
-                        return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
+                    if "leaf_value" in t:
+                        leaf_id=int(t.get("leaf_index",leaf_cursor[0]))
+                        leaf_cursor[0]+=1
+                        return 0. if leaf_id in frozen_leaves else round(float(t["leaf_value"])*scale,8)
+                    if "split_feature" not in t:
+                        raise ValueError("unrecognized LightGBM tree node")
                     return (stable_features[t["split_feature"]],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
                 if len(frozen_leaves)>=m.dump_model()["tree_info"][0]["num_leaves"]: raise ValueError("all leaves protected")
                 h,b,f=blocks(parent.path.read_text())
