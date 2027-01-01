@@ -44,7 +44,10 @@ def stats(delta):
     return r
 
 
-def run(models, seeds, details=False, reference="v12"):
+def run(models, seeds, details=False, reference="v12", reference_model=None):
+    if reference_model is None:
+        reference_path = Path("inputs") / (reference + ".bin")
+        reference_model = source(reference) if reference_path.is_file() else BASE
     result = {k: {} for k in models}
     arrays = {k: {} for k in models}
     for s in seeds:
@@ -66,7 +69,7 @@ def run(models, seeds, details=False, reference="v12"):
                     rows[indices, col], value, rtol=0, atol=1e-14
                 )
                 rows[indices, col] = value
-        ref = BASE.predict(z)
+        ref = reference_model.predict(z)
         old = calc(ref[: len(x)])[0]
         for k, m in models.items():
             p = m.predict(z)
