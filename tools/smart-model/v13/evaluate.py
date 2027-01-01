@@ -56,7 +56,7 @@ def run(models, seeds, details=False, reference="v12"):
             + [a for a, y in data.values()]
             + [a for v in counter.values() for a in v]
         )
-        if reference == "ordered" and s in (159000, 159100, 159200):
+        if s in (159000, 159100, 159200):
             # Frozen synthetic boundary values only. Keep legacy data untouched.
             rows = z[len(x) :]
             for col, value, indices in json.loads(
