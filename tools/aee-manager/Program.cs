@@ -211,7 +211,7 @@ sealed class ManagerForm : Form
             +"db.close() if db else None";
         var hasState=false;
         try {
-            var output=await CaptureAsync(VenvPython,"-c \\""+probe+"\\"",Work);
+            var output=await CaptureAsync(VenvPython,"-c \""+probe+"\"",Work);
             hasState=output.Contains("AEE_HAS_STATE=True",StringComparison.OrdinalIgnoreCase);
             Log(hasState ? "Найдено существующее состояние обучения — продолжение." : "Новых trial ещё нет — запускаю первое обучение без --resume.");
         } catch(Exception ex) {
