@@ -1,9 +1,12 @@
 import json
+import sys
+
+prefix = "tv" if "--tv" in sys.argv else "boundary"
 from pathlib import Path
 from statistics import mean
 
-s = json.loads(Path("boundary-shift.json").read_text())
-d = json.loads(Path("boundary-results.json").read_text())
+s = json.loads(Path(prefix + "-shift.json").read_text())
+d = json.loads(Path(prefix + "-results.json").read_text())
 
 
 def table(names, rows):
@@ -85,4 +88,6 @@ out += [
         ],
     ),
 ]
-Path("BOUNDARIES.md").write_text("\n\n".join(out) + "\n", encoding="utf8")
+Path("TV.md" if prefix == "tv" else "BOUNDARIES.md").write_text(
+    "\n\n".join(out) + "\n", encoding="utf8"
+)

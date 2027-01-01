@@ -10,7 +10,9 @@ from cohorts import Model, sha
 
 root = Path(__file__).resolve().parents[3]
 for k, h in (
-    json.loads(Path("prune-freeze.json").read_text())
+    json.loads(Path("tv-freeze.json").read_text())
+    | json.loads(Path("boundary-freeze.json").read_text())
+    | json.loads(Path("prune-freeze.json").read_text())
     | json.loads(Path("maximum-freeze.json").read_text())
     | json.loads(Path("freeze.json").read_text())
     | json.loads(Path("ordered-freeze.json").read_text())
