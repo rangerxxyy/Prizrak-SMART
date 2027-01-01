@@ -111,8 +111,23 @@ def main():
                     # Fit relative utility within groups, not absolute score calibration.
                     target=np.clip(((yg-yg.mean(1,keepdims=True))-(pg-pg.mean(1,keepdims=True))).ravel(),-.05,.05)
                 target[abs(p-.4)<.08]=0.
-                tx=e.T(x)[:,stable_features]
-                m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
+                # Train the target task together with zero-residual examples from
+                # every other cohort. This teaches the residual to stay neutral outside
+                # its intended workload instead of discovering cross-task regressions
+                # only after the expensive acceptance pass.
+                guard_parts=[]
+                for j,guard_task in enumerate(tasks):
+                    if guard_task==task:
+                        continue
+                    gx,_=group(720000+idx*100+j,guard_task,80)
+                    guard_parts.append(gx)
+                train_x=np.vstack([x,*guard_parts])
+                train_y=np.concatenate([target,np.zeros(sum(len(gx) for gx in guard_parts),dtype=np.float64)])
+                train_w=np.concatenate([np.ones(len(x),dtype=np.float64),np.full(sum(len(gx) for gx in guard_parts),0.5,dtype=np.float64)])
+                train_eligible=(train_x[:,feature]>cut)==side
+                if train_eligible.sum()<100: raise ValueError("insufficient balanced gate coverage")
+                tx=e.T(train_x)[:,stable_features]
+                m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[train_eligible],train_y[train_eligible],weight=train_w[train_eligible]),num_boost_round=1)
                 tree=m.dump_model()["tree_info"][0]["tree_structure"]
                 if "leaf_value" in tree: raise ValueError("constant tree")
                 # Protect paired counterfactuals without freezing every leaf merely
@@ -188,7 +203,23 @@ def main():
             if candidate_cost["max_path_bound"]>base_cost["max_path_bound"]+6:
                 raise ValueError("inference worst-path budget")
             def check(s,ref,a,c):
-                if e.guard(a["legacy"],c["legacy"]) or c["veto"] or c["flips"]!=a["flips"] or c["counter"]!=a["counter"]: raise ValueError("legacy/counter guard "+str(s))
+                legacy_bad=e.guard(a["legacy"],c["legacy"])
+                if legacy_bad:
+                    raise ValueError("legacy guard "+str(s)+": "+",".join(legacy_bad))
+                if c["veto"]:
+                    raise ValueError("frozen-reference veto "+str(s)+": "+",".join(c["veto"]))
+                if c["flips"]!=a["flips"]:
+                    raise ValueError("threshold flips "+str(s)+": "+str(a["flips"])+" -> "+str(c["flips"]))
+                # Counterfactual pairs are protected structurally; compare aggregate
+                # floating metrics with a tiny numeric tolerance, not dict equality.
+                for counter_name,old_metrics in a["counter"].items():
+                    new_metrics=c["counter"].get(counter_name)
+                    if new_metrics is None:
+                        raise ValueError("counterfactual set changed: "+counter_name)
+                    for metric,old_value in old_metrics.items():
+                        new_value=new_metrics.get(metric)
+                        if new_value is None or not math.isclose(old_value,new_value,rel_tol=1e-9,abs_tol=1e-12):
+                            raise ValueError("counterfactual guard "+str(s)+": "+counter_name+"."+metric)
                 for name,metrics in a["scores"].items():
                     for k,v in metrics.items():
                         w=c["scores"][name][k]
