@@ -61,7 +61,8 @@ def main():
         else:
             study.tell(t.number,state=optuna.trial.TrialState.FAIL)
     large=source("large") if Path("inputs/large.bin").exists() else None
-    baseline=run({"frozen":frozen,"parent":parent,**({"large":large} if large else {})},seeds,False,reference_model=frozen)
+    baseline=run({"frozen":frozen,**({"parent":parent} if best else {}),**({"large":large} if large else {})},seeds,False,reference_model=frozen)
+    if not best: baseline["parent"]=baseline["frozen"]
     # Cache protected rows once rather than regenerating them for every trial.
     protected=[(cases(s),cf(s+40,1000)) for s in seeds]
     if large:
@@ -92,6 +93,11 @@ def main():
         p=parent.predict(x)
         cut=float(np.quantile(x[:,feature],quantile))
         eligible=(x[:,feature]>cut)==side
+        if eligible.sum()<100:
+            side=not side
+            eligible=(x[:,feature]>cut)==side
+        trial.set_user_attr("effective_gate_side",side)
+        checked=0
         reason=""; gain=0.; accepted=False; path=root/f"candidate-{idx}.bin"
         try:
             if operation=="append":
@@ -229,13 +235,14 @@ def main():
                 z,_=e.dataset(s)
                 if np.any((ref.predict(z)<.4)!=(candidate.predict(z)<.4)): raise ValueError("threshold")
             # Fast screening before full development suite.
-            for subset in (seeds[:2],seeds[2:]):
-                result=run({"candidate":candidate},subset,False)
+            for subset in ([seed] for seed in seeds):
+                result=run({"candidate":candidate},subset,False,reference_model=frozen)
                 for s in subset:
                     key=str(s); c=result["candidate"][key]
                     for name,ref in (("frozen",frozen),("parent",parent)):
                         check(s,ref,baseline[name][key],c)
                     gain+=baseline["parent"][key]["scores"][task]["regret"]-c["scores"][task]["regret"]
+                    checked+=1
             gain/=len(seeds)
             if gain<=1e-8 and not (operation=="prune" and gain>=0): raise ValueError("no meaningful regret gain")
             # Rotating development challenge, not a final holdout.
@@ -247,17 +254,18 @@ def main():
             accepted=True; reason="development pass"
         except (ValueError,AssertionError) as ex:
             reason=str(ex) or "assertion"
+            gain=0.  # partial validation is not a comparable gain
         if accepted:
             final=root/(sha(path)+".bin"); os.replace(path,final)
         else:
             path.unlink(missing_ok=True); final=None
-        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
+        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task,"effective_operation":operation,"effective_gate_side":side,"validated_seeds":checked}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
         if accepted:
             study.tell(trial,[gain,final.stat().st_size])
             parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False,reference_model=frozen)["parent"]
         else:
-            study.tell(trial,[-1.0,131073])
-        print(idx,task,accepted,reason,gain,flush=True)
+            study.tell(trial,[-1.0+0.9*checked/len(seeds),131073])
+        print(idx,task,accepted,reason,gain,f"validated={checked}/{len(seeds)}",flush=True)
         if count%10==0: print("scheduler",history,flush=True)
 
 if __name__=="__main__":
