@@ -104,12 +104,26 @@ def main():
                 m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
                 tree=m.dump_model()["tree_info"][0]["tree_structure"]
                 if "leaf_index" in tree: raise ValueError("constant tree")
-                # Freeze every leaf touched by non-target development cohorts or counterfactuals.
+                # Protect paired counterfactuals without freezing every leaf merely
+                # because an unrelated task visits it. A counterfactual pair is unchanged
+                # when both rows either miss the gate or land in the same active leaf.
+                # If only one row is gated, or the pair reaches different leaves, freeze
+                # the affected active leaf/leaves. Other-task regressions are checked
+                # explicitly by the full per-task metric gates below and on fresh seeds.
                 frozen_leaves=set()
-                for cohorts,counters in protected:
-                    z=np.vstack([a for name,(a,_) in cohorts.items() if name!=task]+[a for pair in counters.values() for a in pair])
-                    z=z[(z[:,feature]>cut)==side]
-                    if len(z): frozen_leaves.update(m.predict(e.T(z),pred_leaf=True,num_threads=args.threads).ravel())
+                for _cohorts,counters in protected:
+                    for left,right in counters.values():
+                        left_ok=(left[:,feature]>cut)==side
+                        right_ok=(right[:,feature]>cut)==side
+                        left_ids=np.full(len(left),-1,dtype=np.int32)
+                        right_ids=np.full(len(right),-1,dtype=np.int32)
+                        if left_ok.any():
+                            left_ids[left_ok]=m.predict(e.T(left[left_ok]),pred_leaf=True,num_threads=args.threads).ravel()
+                        if right_ok.any():
+                            right_ids[right_ok]=m.predict(e.T(right[right_ok]),pred_leaf=True,num_threads=args.threads).ravel()
+                        asymmetric=left_ids!=right_ids
+                        frozen_leaves.update(left_ids[asymmetric & (left_ids>=0)].tolist())
+                        frozen_leaves.update(right_ids[asymmetric & (right_ids>=0)].tolist())
                 def node(t):
                     if "leaf_index" in t:
                         return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
