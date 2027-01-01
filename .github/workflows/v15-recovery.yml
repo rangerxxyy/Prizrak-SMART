@@ -1,0 +1,33 @@
+name: SMART v1.5 recovery research
+on:
+  push:
+    branches: [exp/v1.5-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/smart-model/v13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: |
+          mkdir -p inputs out
+          gh release download v1.2 -R rangerxxyy/Prizrak-SMART -p Model-SMART.bin -O inputs/v12.bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python v15_recovery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v15-recovery-development
+          path: |
+            tools/smart-model/v13/out/v15-recovery*.bin
+            tools/smart-model/v13/out/v15-recovery.json
