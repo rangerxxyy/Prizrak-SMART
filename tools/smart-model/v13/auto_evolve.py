@@ -27,6 +27,13 @@ def main():
     if args.export_best:
         import shutil
         shutil.copyfile(best[0] if best else "finalists/clock.bin",root/"Model-experimental.bin"); return
+    optuna_db=root/"optuna-v2.sqlite"
+    saved_trials=db.execute("SELECT count(*) FROM trials_v2").fetchone()[0]
+    has_state=optuna_db.exists() or saved_trials>0
+    if has_state and not args.resume:
+        ap.error("state already exists; pass --resume to continue it or choose a new --state directory")
+    if args.resume and not has_state:
+        ap.error("cannot resume: no existing AEE state was found")
     os.environ["OMP_NUM_THREADS"]=str(max(1,args.threads))
     from cohorts import Model,e,np,group,cases,cf,sha,source
     from evaluate import run
