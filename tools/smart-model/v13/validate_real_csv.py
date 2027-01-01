@@ -48,7 +48,8 @@ def ranking_metrics(pred, utility):
 
 def latency(model, x, repeats=30):
     samples = []
-    # Benchmark complete groups (25 routes); this is host-specific, not a router guarantee.
+    # Warm up model/runtime before measuring complete groups (25 routes).
+    model.predict(x[:25])
     for _ in range(repeats):
         start = time.perf_counter_ns()
         model.predict(x[:25])
@@ -105,6 +106,15 @@ def main():
             raise SystemExit(f"utility must be numeric: {exc}")
         if not np.isfinite(utility).all():
             raise SystemExit("utility contains non-finite values")
+        # CSV rows need not be contiguous by group_id. Reorder both predictions
+        # and labels into stable 25-row groups before calculating ranking metrics.
+        grouped_indices = {}
+        for index, row in enumerate(rows):
+            grouped_indices.setdefault(row["group_id"], []).append(index)
+        order = np.asarray([i for indices in grouped_indices.values() for i in indices], dtype=np.int64)
+        utility = utility[order]
+        pred = pred[order]
+        base_pred = base_pred[order]
         metrics = {"clock": ranking_metrics(base_pred, utility),
                    "candidate": ranking_metrics(pred, utility)}
     result = {
