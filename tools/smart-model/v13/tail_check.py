@@ -4,19 +4,19 @@ from tail import Model, Path, e, save, sha, volume
 
 
 def verify():
-    h = json.loads(Path("tail-freeze.json").read_text())["recovery"]
-    m = Model("finalists/recovery.bin")
+    h = json.loads(Path("reserve-freeze.json").read_text())["reserve"]
+    m = Model("finalists/reserve.bin")
     assert sha(m.path) == h and m.path.stat().st_size <= volume.path.stat().st_size
     assert (
         len(m.trees) == len(volume.trees) == 79
         and m.tf.raw_block == volume.tf.raw_block
     )
-    models = {"volume": volume, "recovery": m}
-    seeds = [*range(229000, 229500, 100), *range(239000, 239500, 100)]
+    models = {"volume": volume, "reserve": m}
+    seeds = [*range(229000, 229500, 100), *range(249000, 249500, 100)]
     d = run(models, seeds, True, "volume")
     for s in map(str, seeds):
         old = d["volume"][s]
-        row = d["recovery"][s]
+        row = d["reserve"][s]
         v = row["legacy"]
         veto = e.guard(old["legacy"], v)
         row["volume_veto"] = veto
@@ -29,4 +29,4 @@ def verify():
 
 
 if __name__ == "__main__":
-    save("tail-results.json", verify())
+    save("reserve-results.json", verify())

@@ -13,15 +13,15 @@ assert (
 )
 
 
-def pack(nodes, name):
+def pack(nodes, name, threshold):
     raw = volume.path.read_text()
     blocks = raw.split("tree_sizes=")[1].split("end of trees")[0].split("Tree=")[1:]
     blocks = ["Tree=" + b for b in blocks]
     for i, node in enumerate(nodes, 68):
-        old = shrink(volume.trees[i]["tree_structure"], {18: (-np.inf, 0.014)})
+        old = shrink(volume.trees[i]["tree_structure"], {18: (-np.inf, threshold)})
         # At accumulated loss > 0.014 both old branches contribute exactly zero.
-        assert shrink(volume.trees[i]["tree_structure"], {18: (0.014, np.inf)}) == 0
-        blocks[i] = e.serialize((18, 0.014, old, node), i, True)
+        assert shrink(volume.trees[i]["tree_structure"], {18: (threshold, np.inf)}) == 0
+        blocks[i] = e.serialize((18, threshold, old, node), i, True)
     data = (
         raw.split("tree_sizes=")[0]
         + "tree_sizes="
@@ -36,10 +36,10 @@ def pack(nodes, name):
     return compact(name, original=Model(p))
 
 
-def build(name="recovery", rt=False):
+def build(name="recovery", rt=False, threshold=0.014):
     x = train_data()
     gates = [
-        (18, 0.014, True),
+        (18, threshold, True),
         (18, 0.05, False),
         (17, 0.003, False),
         (1, 3.5, True),
@@ -52,7 +52,7 @@ def build(name="recovery", rt=False):
         gates += [(15, 0.5, True), (22, 2.5, False)]
     nodes = learn(x, volume.predict(x), utility(x), gates, 5, 9)
     # The first predicate is supplied by the fused tree.
-    return pack([t[3] for t in nodes], name)
+    return pack([t[3] for t in nodes], name, threshold)
 
 
 def report(models, seeds, path):
