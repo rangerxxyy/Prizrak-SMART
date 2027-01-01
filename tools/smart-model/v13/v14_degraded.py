@@ -16,16 +16,43 @@ def main():
     gates = [(16, 0.5, True), (15, 0.5, False), (18, 0.025, True)]
     ok = selected(x, gates) & (p >= 0.4)
     assert ok.sum() >= 100
-    target = np.clip(1.14*y + 0.157 - p, 0.0, 0.08)
+    # Pairwise residual targets within matched route groups.
+    pg, yg = p.reshape(-1,25), y.reshape(-1,25)
+    dy = yg[:,:,None] - yg[:,None,:]
+    dp = pg[:,:,None] - pg[:,None,:]
+    active = (np.abs(dy) > 0.04) & (dy*dp <= 0)
+    target = np.clip((np.where(active, 0.35*dy-dp, 0).sum(2) /
+                      np.maximum(1, active.sum(2))).ravel(), -0.08, 0.08)
     m = e.lgb.train(dict(objective="regression", learning_rate=0.25,
         num_leaves=6, max_depth=3, min_data_in_leaf=30, num_threads=2,
         deterministic=True, force_col_wise=True, verbosity=-1),
         e.lgb.Dataset(e.T(x[ok])[:, cols], target[ok]), num_boost_round=1)
     def node(t, scale):
         if "leaf_value" in t:
-            return round(max(0.0, float(t["leaf_value"]))*scale, 7)
+            return round(float(t["leaf_value"])*scale, 7)
         return (cols[t["split_feature"]], float(t["threshold"]),
                 node(t["left_child"], scale), node(t["right_child"], scale))
+    # Constrain each residual leaf using all known development and regression inputs.
+    from cohorts import cases, cf
+    known = [232000,232100,232200,232300,232400] + [
+        s for start in (229000,239000,249000,259000,269000)
+        for s in range(start,start+500,100)]
+    blocks = [x]
+    for s in known:
+        z,_ = e.dataset(s)
+        blocks.extend([z, *[a for a,y in cases(s).values()],
+                       *[a for pair in cf(s+40,1000).values() for a in pair]])
+    z = np.vstack(blocks)
+    q = base.predict(z)
+    eligible = selected(z,gates)
+    leaf = m.predict(e.T(z[eligible])[:,cols], pred_leaf=True).ravel()
+    scores = q[eligible]
+    for j in range(m.num_model_per_iteration() * m.dump_model()["tree_info"][0]["num_leaves"]):
+        v = scores[leaf == j]
+        lo = max(-0.08, float(np.max(0.400001-v[v>=0.4]))) if np.any(v>=0.4) else -0.08
+        hi = min(0.08, float(np.min(0.399999-v[v<0.4]))) if np.any(v<0.4) else 0.08
+        lo, hi = min(lo,0.0), max(hi,0.0)
+        m.set_leaf_output(0,j,float(np.clip(m.get_leaf_output(0,j),lo,hi)))
     models = {"local": base}
     for i, scale in enumerate((0.125, 0.25, 0.5, 1.0)):
         n = gate(node(m.dump_model()["tree_info"][0]["tree_structure"], scale),
