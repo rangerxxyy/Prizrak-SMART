@@ -18,15 +18,20 @@ sealed class ManagerForm : Form
     const string PythonInstaller = "https://www.python.org/ftp/python/3.13.12/python-3.13.12-amd64.exe";
     const string ClockSha = "55bd5b50941e0cc9714714bbcca1e86b7d8a971aca030fefd0046400bdba18a9";
     readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Prizrak-SMART-AEE");
-    readonly TextBox log = new() { Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, Dock=DockStyle.Fill, BackColor=Color.FromArgb(20,24,31), ForeColor=Color.Gainsboro, Font=new Font("Consolas",9) };
-    readonly Label state = new() { Text="Не настроено", AutoSize=true, ForeColor=Color.DarkOrange };
-    readonly NumericUpDown hours = new() { Minimum=1, Maximum=168, Value=24, Width=70 };
-    readonly NumericUpDown threads = new() { Minimum=1, Maximum=Math.Max(1,Environment.ProcessorCount), Value=Math.Min(8,Math.Max(1,Environment.ProcessorCount)), Width=70 };
-    readonly Button setup = new() { Text="1. Установить / обновить", AutoSize=true };
-    readonly Button start = new() { Text="2. Запустить обучение", AutoSize=true, Enabled=false };
-    readonly Button stop = new() { Text="Остановить процесс", AutoSize=true, Enabled=false };
-    readonly Button statusBtn = new() { Text="Статус обучения", AutoSize=true, Enabled=false };
-    readonly Button export = new() { Text="Экспортировать лучшую модель", AutoSize=true, Enabled=false };
+    static readonly Color Bg = Color.FromArgb(13, 18, 28);
+    static readonly Color Panel = Color.FromArgb(22, 30, 43);
+    static readonly Color Panel2 = Color.FromArgb(29, 39, 55);
+    static readonly Color Accent = Color.FromArgb(55, 211, 170);
+    static readonly Color Muted = Color.FromArgb(151, 165, 184);
+    readonly TextBox log = new() { Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, Dock=DockStyle.Fill, BackColor=Color.FromArgb(10,15,23), ForeColor=Color.FromArgb(211,222,235), BorderStyle=BorderStyle.None, Font=new Font("Cascadia Mono",9), WordWrap=false };
+    readonly Label state = new() { Text="Не настроено", AutoSize=true, ForeColor=Color.Gold, Font=new Font("Segoe UI Semibold",10) };
+    readonly NumericUpDown hours = new() { Minimum=1, Maximum=168, Value=24, Width=92, Height=34, Font=new Font("Segoe UI",10), BackColor=Panel2, ForeColor=Color.White, BorderStyle=BorderStyle.FixedSingle };
+    readonly NumericUpDown threads = new() { Minimum=1, Maximum=Math.Max(1,Environment.ProcessorCount), Value=Math.Min(8,Math.Max(1,Environment.ProcessorCount)), Width=92, Height=34, Font=new Font("Segoe UI",10), BackColor=Panel2, ForeColor=Color.White, BorderStyle=BorderStyle.FixedSingle };
+    readonly Button setup = new() { Text="Установить и проверить", AutoSize=false, Height=44, Width=210 };
+    readonly Button start = new() { Text="Запустить обучение", AutoSize=false, Height=44, Width=190, Enabled=false };
+    readonly Button stop = new() { Text="Остановить", AutoSize=false, Height=44, Width=130, Enabled=false };
+    readonly Button statusBtn = new() { Text="Обновить статус", AutoSize=false, Height=38, Width=150, Enabled=false };
+    readonly Button export = new() { Text="Экспортировать модель", AutoSize=false, Height=38, Width=190, Enabled=false };
     Process? worker;
     string? python;
     string ModelRoot => Path.Combine(Root,"tools","smart-model");
@@ -37,28 +42,107 @@ sealed class ManagerForm : Form
 
     public ManagerForm()
     {
-        Text="Prizrak-SMART · AEE Manager";
-        Width=1000; Height=700; MinimumSize=new Size(780,540);
+        Text="Prizrak-SMART AEE Manager";
+        Width=1120; Height=820; MinimumSize=new Size(900,680);
         StartPosition=FormStartPosition.CenterScreen;
-        BackColor=Color.FromArgb(31,37,48); ForeColor=Color.White;
-        var header=new Label { Text="Prizrak-SMART  |  Autonomous Evolution", Font=new Font("Segoe UI",17,FontStyle.Bold), AutoSize=true, ForeColor=Color.White, Padding=new Padding(0,0,0,8) };
-        var subtitle=new Label { Text="Локальное обучение AEE · экспериментальная ветка exp/aee · модель Clock остаётся неизменной", AutoSize=true, ForeColor=Color.LightGray };
-        var top=new FlowLayoutPanel { Dock=DockStyle.Top, Height=105, FlowDirection=FlowDirection.TopDown, Padding=new Padding(16), BackColor=Color.FromArgb(39,47,61) };
-        top.Controls.Add(header); top.Controls.Add(subtitle);
-        var actions=new FlowLayoutPanel { Dock=DockStyle.Top, Height=105, Padding=new Padding(12), WrapContents=true };
-        foreach(var b in new[]{setup,start,stop,statusBtn,export}) { b.Margin=new Padding(5); b.Height=34; b.FlatStyle=FlatStyle.Flat; b.BackColor=Color.FromArgb(57,72,93); b.ForeColor=Color.White; actions.Controls.Add(b); }
-        var config=new FlowLayoutPanel { Dock=DockStyle.Top, Height=48, Padding=new Padding(16,6,6,6) };
-        config.Controls.Add(new Label{Text="Длительность, ч:",AutoSize=true,Padding=new Padding(0,7,0,0)}); config.Controls.Add(hours);
-        config.Controls.Add(new Label{Text="Потоки CPU:",AutoSize=true,Padding=new Padding(12,7,0,0)}); config.Controls.Add(threads);
-        config.Controls.Add(new Label{Text="Состояние:",AutoSize=true,Padding=new Padding(16,7,0,0)}); config.Controls.Add(state);
-        Controls.Add(log); Controls.Add(config); Controls.Add(actions); Controls.Add(top);
+        BackColor=Bg; ForeColor=Color.White;
+        Font=new Font("Segoe UI",9.5f);
+        DoubleBuffered=true;
+
+        var root=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=4, Padding=new Padding(24,20,24,18), BackColor=Bg };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,112));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,164));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
+        
+        var hero=new Panel { Dock=DockStyle.Fill, BackColor=Bg, Padding=new Padding(0,0,0,12) };
+        var brand=new Label { Text="PRIZRAK  /  SMART", AutoSize=true, Font=new Font("Segoe UI Semibold",10), ForeColor=Accent, Location=new Point(0,0) };
+        var title=new Label { Text="Autonomous Evolution", AutoSize=true, Font=new Font("Segoe UI Semibold",23), ForeColor=Color.White, Location=new Point(0,25) };
+        var sub=new Label { Text="Локальная лаборатория обучения модели · ветка exp/aee", AutoSize=true, Font=new Font("Segoe UI",10), ForeColor=Muted, Location=new Point(2,70) };
+        var pill=new Label { Text="  EXPERIMENTAL  ", AutoSize=true, BackColor=Color.FromArgb(42,65,66), ForeColor=Accent, Font=new Font("Segoe UI Semibold",8.5f), Padding=new Padding(8,6,8,6), Anchor=AnchorStyles.Top|AnchorStyles.Right };
+        hero.Controls.AddRange(new Control[]{brand,title,sub,pill});
+        hero.Resize+=(_,_)=>pill.Location=new Point(hero.ClientSize.Width-pill.Width,8);
+
+        var actionsCard=Card();
+        var actionGrid=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=2, RowCount=2, Padding=new Padding(18), BackColor=Color.Transparent };
+        actionGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
+        actionGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));
+        actionGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
+        actionGrid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var section=SectionTitle("УПРАВЛЕНИЕ ОБУЧЕНИЕМ","Установка среды, запуск эксперимента и экспорт результата");
+        actionGrid.Controls.Add(section,0,0); actionGrid.SetColumnSpan(section,2);
+        var left=new FlowLayoutPanel { Dock=DockStyle.Fill, FlowDirection=FlowDirection.LeftToRight, WrapContents=false, Padding=new Padding(0,5,0,0), BackColor=Color.Transparent };
+        StyleButton(setup,Accent,Bg,true); StyleButton(start,Color.FromArgb(43,119,111),Color.White,true); StyleButton(stop,Color.FromArgb(72,83,101),Color.White,false);
+        left.Controls.Add(setup); left.Controls.Add(start); left.Controls.Add(stop);
+        var right=new FlowLayoutPanel { Dock=DockStyle.Fill, FlowDirection=FlowDirection.RightToLeft, WrapContents=false, Padding=new Padding(0,8,0,0), BackColor=Color.Transparent };
+        StyleButton(statusBtn,Panel2,Color.White,false); StyleButton(export,Panel2,Color.White,false);
+        right.Controls.Add(statusBtn); right.Controls.Add(export);
+        actionGrid.Controls.Add(left,0,1); actionGrid.Controls.Add(right,1,1);
+        actionsCard.Controls.Add(actionGrid);
+
+        var workspace=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, BackColor=Bg };
+        workspace.RowStyles.Add(new RowStyle(SizeType.Absolute,112));
+        workspace.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var settings=Card();
+        var settingsGrid=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=4, RowCount=2, Padding=new Padding(18,12,18,10), BackColor=Color.Transparent };
+        settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
+        settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        settingsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
+        settingsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute,26));
+        settingsGrid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        settingsGrid.Controls.Add(FieldLabel("ДЛИТЕЛЬНОСТЬ ОБУЧЕНИЯ"),0,0);
+        settingsGrid.Controls.Add(FieldLabel("ПОТОКИ CPU"),2,0);
+        settingsGrid.Controls.Add(hours,1,1); settingsGrid.Controls.Add(threads,3,1);
+        settings.Controls.Add(settingsGrid);
+        workspace.Controls.Add(settings,0,0);
+
+        var logCard=Card();
+        var logLayout=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(16), BackColor=Color.Transparent };
+        logLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+        logLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var logHead=new Panel { Dock=DockStyle.Fill, BackColor=Color.Transparent };
+        var logTitle=SectionTitle("ЖУРНАЛ СОБЫТИЙ","Ход установки, обучение и диагностические сообщения");
+        logTitle.Location=new Point(0,0);
+        state.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        logHead.Controls.Add(logTitle); logHead.Controls.Add(state);
+        logHead.Resize+=(_,_)=>state.Location=new Point(logHead.ClientSize.Width-state.Width,8);
+        var logHost=new Panel { Dock=DockStyle.Fill, BackColor=Color.FromArgb(10,15,23), Padding=new Padding(12) };
+        logHost.Controls.Add(log);
+        logLayout.Controls.Add(logHead,0,0); logLayout.Controls.Add(logHost,0,1);
+        logCard.Controls.Add(logLayout);
+        workspace.Controls.Add(logCard,0,1);
+
+        var footer=new Label { Text="CLOCK BASELINE PROTECTED   ·   EXPERIMENTAL STATE STORED LOCALLY", AutoSize=true, ForeColor=Color.FromArgb(101,119,140), Font=new Font("Segoe UI Semibold",8), TextAlign=ContentAlignment.MiddleLeft, Dock=DockStyle.Fill };
+        root.Controls.Add(hero,0,0); root.Controls.Add(actionsCard,0,1); root.Controls.Add(workspace,0,2); root.Controls.Add(footer,0,3);
+        Controls.Add(root);
+
         setup.Click += async (_,_) => await SetupAsync();
         start.Click += async (_,_) => await StartAsync();
         stop.Click += (_,_) => StopWorker();
         statusBtn.Click += async (_,_) => await RunStatusAsync();
         export.Click += async (_,_) => await ExportAsync();
-        Log("Готово. Нажми «Установить / обновить». Данные и модели будут храниться в:");
-        Log(Root);
+        Log("Менеджер готов. Выбери «Установить и проверить» для подготовки среды.");
+        Log("Рабочая папка: "+Root);
+    }
+
+    static Panel Card() => new() { Dock=DockStyle.Fill, BackColor=Panel, Padding=new Padding(1), Margin=new Padding(0,0,0,12) };
+    static Label SectionTitle(string title,string subtitle)
+    {
+        var p=new Panel { Dock=DockStyle.Fill, BackColor=Color.Transparent };
+        p.Controls.Add(new Label { Text=title, AutoSize=true, Font=new Font("Segoe UI Semibold",10), ForeColor=Color.White, Location=new Point(0,0) });
+        p.Controls.Add(new Label { Text=subtitle, AutoSize=true, Font=new Font("Segoe UI",8.5f), ForeColor=Muted, Location=new Point(0,22) });
+        return new Label { Text=title+"     "+subtitle, AutoSize=true, Font=new Font("Segoe UI",9), ForeColor=Color.White, Padding=new Padding(0,4,0,0) };
+    }
+    static Label FieldLabel(string text) => new() { Text=text, AutoSize=true, ForeColor=Muted, Font=new Font("Segoe UI Semibold",8), TextAlign=ContentAlignment.MiddleLeft, Dock=DockStyle.Fill };
+    static void StyleButton(Button b,Color back,Color fore,bool bold)
+    {
+        b.BackColor=back; b.ForeColor=fore; b.FlatStyle=FlatStyle.Flat; b.FlatAppearance.BorderSize=0;
+        b.Font=new Font("Segoe UI Semibold",9.5f,bold?FontStyle.Bold:FontStyle.Regular);
+        b.Cursor=Cursors.Hand; b.Margin=new Padding(0,0,9,0);
+        b.Padding=new Padding(12,0,12,0);
+        b.FlatAppearance.MouseOverBackColor=ControlPaint.Light(back,0.08f);
+        b.FlatAppearance.MouseDownBackColor=ControlPaint.Dark(back,0.08f);
     }
 
     void Log(string s) { if(IsDisposed)return; if(InvokeRequired){BeginInvoke(()=>Log(s));return;} log.AppendText($"[{DateTime.Now:HH:mm:ss}] {s}{Environment.NewLine}"); }
