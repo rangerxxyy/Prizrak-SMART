@@ -33,6 +33,8 @@ def main():
         q = base.predict(z)
         critical = np.abs(q-0.4)<0.06
         critical[len(z)-34000:] = True
+        # Protect all low-score routes and near ties in the legacy groups.
+        critical |= q < 0.46
         frozen |= np.asarray(base.matrix(z[critical])[:,ids].sum(0)).ravel()>0
     free = np.flatnonzero(~frozen)
     print("free leaves",len(free),flush=True)
@@ -41,13 +43,13 @@ def main():
         return
     D = D[:,free]
     fits = [lsq_linear(sparse.vstack([D, sparse.eye(len(free))*r]).tocsr(),
-                     np.r_[target,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto").x for r in (4,16,64)]
+                     np.r_[target,np.zeros(len(free))],bounds=(-0.01,0.01),lsmr_tol="auto").x for r in (12,16,24,32)]
     raw = base.path.read_text()
     header, rest = raw.split("tree_sizes=",1)
     trees, footer = rest.split("end of trees",1)
     blocks = ["Tree="+t for t in trees.split("Tree=")[1:]]
     models={"local":base}
-    for k,(fit,scale) in enumerate((fit,scale) for fit in fits for scale in (0.125,0.5,1.0)):
+    for k,(fit,scale) in enumerate((fit,scale) for fit in fits for scale in (0.25,0.5,0.75,1.0)):
         delta = np.zeros(base.offset[-1])
         delta[ids[free]] = fit*scale
         out=[]
@@ -70,11 +72,21 @@ def main():
         if m.path.stat().st_size>112640: failures.append("size")
         for s in map(str,known):
             a,b=result["local"][s],result[k][s]
-            if b["veto"] or any(b["flips"]) or e.guard(a["legacy"],b["legacy"]) or b["counter"]!=a["counter"] or b["scores"]!=a["scores"] or b["legacy"]["ad"]>a["legacy"]["ad"] or b["legacy"]["regret"]>a["legacy"]["regret"]:
-                failures.append(s)
+            reasons=[]
+            if b["veto"]: reasons.append("veto")
+            if any(b["flips"]): reasons.append("threshold")
+            if e.guard(a["legacy"],b["legacy"]): reasons.append("legacy_guard")
+            if b["counter"]!=a["counter"]: reasons.append("counter")
+            if b["scores"]!=a["scores"]: reasons.append("cohort")
+            if b["legacy"]["ad"]>a["legacy"]["ad"]: reasons.append("ad")
+            if b["legacy"]["regret"]>a["legacy"]["regret"]: reasons.append("regret")
+            if reasons: failures.append(s+":"+",".join(reasons))
         decisions[k]={"sha":sha(m.path),"bytes":m.path.stat().st_size,"failures":failures,
                       "ad_delta":[result[k][str(s)]["legacy"]["ad"]-result["local"][str(s)]["legacy"]["ad"] for s in known]}
     save("out/v14-leaf.json",{"decisions":decisions,"results":result})
     print(decisions,flush=True)
+    from collections import Counter
+    for k,d in decisions.items():
+        print("diagnostic",k,dict(Counter(r for s in d["failures"] for r in s.split(":")[-1].split(","))),flush=True)
 if __name__=="__main__":
     main()
