@@ -23,16 +23,16 @@ for s in range(510000, 510500, 100):
         fused += clock.m.predict(
             transformed, start_iteration=k, num_iteration=1, num_threads=2
         )
-    result[s] = dict(
-        active=int((p != q).sum()),
-        switches=change.sum(),
-        shorter=(t[j] < t[i]).sum(),
-        wins=(y[j] > y[i]).sum(),
-        losses=(y[j] < y[i]).sum(),
-        delta={k: (b[k] - a[k]).mean() for k in a},
-        reordered_bits=(q.view("uint64") != fused.view("uint64")).sum(),
-        max_error=abs(q - fused).max(),
-        changed_winners=(fused.reshape(-1, 25).argmax(1) != j % 25).sum(),
-    )
+    result[s] = {
+        "active": int((p != q).sum()),
+        "switches": change.sum(),
+        "shorter": (t[j] < t[i]).sum(),
+        "wins": (y[j] > y[i]).sum(),
+        "losses": (y[j] < y[i]).sum(),
+        "delta": {k: (b[k] - a[k]).mean() for k in a},
+        "reordered_bits": (q.view("uint64") != fused.view("uint64")).sum(),
+        "max_error": abs(q - fused).max(),
+        "changed_winners": (fused.reshape(-1, 25).argmax(1) != j % 25).sum(),
+    }
 save("dense-cold.json", result)
 print(result[510000])

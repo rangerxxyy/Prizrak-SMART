@@ -37,3 +37,4 @@ jobs:
       - run: python special_eval.py ci
       - run: python parity.py clock
       - run: python dense_parity.py
+      - run: python dense_cold.py && python dense_fusion.py

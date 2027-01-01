@@ -1,0 +1,23 @@
+{
+  "bytes": 112065,
+  "sha": "c9799dd56e1fe5bc1f561e97f2b9b8f3ca1eb3cbb7662ce0124ab72db828bdba",
+  "trees": 79,
+  "cold": {
+    "rows": 110000,
+    "different": 0,
+    "max": 0.0,
+    "switches": 0
+  },
+  "known": {
+    "rows": 70000,
+    "different": 0,
+    "max": 0.0,
+    "switches": 0
+  },
+  "shift": {
+    "rows": 55000,
+    "different": 0,
+    "max": 0.0,
+    "switches": 0
+  }
+}
