@@ -1,0 +1,132 @@
+"""Autonomous append-only SMART research. Run from v13. No release writes."""
+import argparse, hashlib, json, os, re, sqlite3, time, urllib.request
+from pathlib import Path
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--hours",type=float,default=24)
+    ap.add_argument("--continuous",action="store_true")
+    ap.add_argument("--trials",type=int,default=0)
+    ap.add_argument("--threads",type=int,default=2)
+    ap.add_argument("--status",action="store_true")
+    ap.add_argument("--resume",action="store_true")
+    ap.add_argument("--export-best",action="store_true")
+    args=ap.parse_args()
+    root=Path("aee-state"); root.mkdir(exist_ok=True)
+    db=sqlite3.connect(root/"history.sqlite",timeout=30)
+    db.execute("CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY, task TEXT, params TEXT, accepted INTEGER, reason TEXT, gain REAL, model TEXT)")
+    db.commit()
+    best=db.execute("SELECT model FROM trials WHERE accepted=1 ORDER BY id DESC LIMIT 1").fetchone()
+    if args.status:
+        print(db.execute("SELECT count(*),coalesce(sum(accepted),0) FROM trials").fetchone(),best); return
+    if args.export_best:
+        import shutil
+        shutil.copyfile(best[0] if best else "finalists/clock.bin",root/"Model-experimental.bin"); return
+    os.environ["OMP_NUM_THREADS"]=str(max(1,args.threads))
+    from cohorts import Model,e,np,group,cases,cf,sha
+    from evaluate import run
+    from v14_leaf import blocks
+    from residual import gate
+    from maximum import scaled
+    import optuna
+    frozen=Model("finalists/clock.bin")
+    assert sha(frozen.path)=="55bd5b50941e0cc9714714bbcca1e86b7d8a971aca030fefd0046400bdba18a9"
+    original=blocks(frozen.path.read_text())[1]
+    parent=Model(best[0]) if best else frozen
+    assert blocks(parent.path.read_text())[1][:80]==original
+    seeds=[s for start in (229000,232000,239000,249000,259000,269000,405000) for s in range(start,start+500,100)]
+    tasks=["short","bulk","udp","idle","cold","stale","reliability","peak","balance","uncertainty","history","loss"]
+    study=optuna.create_study(study_name="aee-v1",storage="sqlite:///"+str((root/"optuna.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
+    baseline=run({"frozen":frozen,"parent":parent},seeds,False,"frozen")
+    deadline=float("inf") if args.continuous else time.monotonic()+args.hours*3600
+    count=0
+    while time.monotonic()<deadline and (not args.trials or count<args.trials):
+        count+=1
+        trial=study.ask()
+        task=trial.suggest_categorical("task",tasks)
+        leaves=trial.suggest_int("leaves",3,16)
+        scale=trial.suggest_float("scale",.01,.5,log=True)
+        penalty=trial.suggest_float("penalty",1,16,log=True)
+        feature=trial.suggest_categorical("gate_feature",[0,1,3,8,12,14,15,16,17,18,24])
+        side=trial.suggest_categorical("gate_side",[True,False])
+        quantile=trial.suggest_float("gate_quantile",.1,.9)
+        idx=trial.number
+        x,y=group(710000+idx,task,400)
+        p=parent.predict(x)
+        cut=float(np.quantile(x[:,feature],quantile))
+        eligible=(x[:,feature]>cut)==side
+        reason=""; gain=0.; accepted=False; path=root/f"candidate-{idx}.bin"
+        try:
+            if eligible.sum()<100: raise ValueError("insufficient gate coverage")
+            pg,yg=p.reshape(-1,25),y.reshape(-1,25)
+            dy=yg[:,:,None]-yg[:,None,:]; dp=pg[:,:,None]-pg[:,None,:]
+            wrong=(abs(dy)>.05)&(dy*dp<=0)
+            target=np.clip(np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+penalty*((dy*dp>0)&(abs(dp)<.08)).sum(2)),-.05,.05).ravel()
+            tx=e.T(x)
+            m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
+            tree=m.dump_model()["tree_info"][0]["tree_structure"]
+            if "leaf_index" in tree: raise ValueError("constant tree")
+            # Freeze every leaf touched by non-target development cohorts or counterfactuals.
+            frozen_leaves=set()
+            for s in seeds:
+                z=np.vstack([a for name,(a,_) in cases(s).items() if name!=task]+[a for pair in cf(s+40,1000).values() for a in pair])
+                z=z[(z[:,feature]>cut)==side]
+                if len(z): frozen_leaves.update(m.predict(e.T(z),pred_leaf=True,num_threads=args.threads).ravel())
+            def node(t):
+                if "leaf_index" in t:
+                    return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
+                return (t["split_feature"],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
+            h,b,f=blocks(parent.path.read_text())
+            n=gate(node(tree),[(feature,scaled(feature,cut),side)])
+            extra=e.serialize(n,len(b),True)
+            extra=re.sub(r"(?m)^(internal_value|internal_weight|internal_count|leaf_count|leaf_weight|split_gain|shrinkage)=.*\n","",extra)
+            b.append(extra)
+            path.write_bytes((h+"tree_sizes="+" ".join(str(len(t)) for t in b)+"\n\n"+"".join(b)+"end of trees"+f).encode())
+            candidate=Model(path)
+            assert blocks(path.read_text())[1][:80]==original
+            assert candidate.tf.raw_block==frozen.tf.raw_block
+            if path.stat().st_size>131072 or len(b)>96: raise ValueError("resource budget")
+            def check(s,ref,a,c):
+                if e.guard(a["legacy"],c["legacy"]) or c["veto"] or c["flips"]!=a["flips"] or c["counter"]!=a["counter"]: raise ValueError("legacy/counter guard "+str(s))
+                for name,metrics in a["scores"].items():
+                    for k,v in metrics.items():
+                        w=c["scores"][name][k]
+                        if v is None or w is None:
+                            if v!=w: raise ValueError("undefined metric")
+                        elif (w>v if k in ("regret","below") else w<v): raise ValueError(name+"."+k)
+                z,_=e.dataset(s)
+                if np.any((ref.predict(z)<.4)!=(candidate.predict(z)<.4)): raise ValueError("threshold")
+            # Fast screening before full development suite.
+            for subset in (seeds[:2],seeds[2:]):
+                result=run({"candidate":candidate},subset,False)
+                for s in subset:
+                    key=str(s); c=result["candidate"][key]
+                    for name,ref in (("frozen",frozen),("parent",parent)):
+                        check(s,ref,baseline[name][key],c)
+                    gain+=baseline["parent"][key]["scores"][task]["regret"]-c["scores"][task]["regret"]
+            gain/=len(seeds)
+            if gain<=1e-8: raise ValueError("no meaningful regret gain")
+            # Rotating development challenge, not a final holdout.
+            fresh=[810000+idx*1000,810100+idx*1000]
+            rr=run({"parent":parent,"frozen":frozen,"candidate":candidate},fresh,False)
+            for s in fresh:
+                for name,ref in (("frozen",frozen),("parent",parent)):
+                    check(s,ref,rr[name][str(s)],rr["candidate"][str(s)])
+            accepted=True; reason="development pass"
+        except (ValueError,AssertionError) as ex:
+            reason=str(ex) or "assertion"
+        if accepted:
+            final=root/(sha(path)+".bin"); os.replace(path,final)
+        else:
+            path.unlink(missing_ok=True); final=None
+        db.execute("INSERT INTO trials VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps(trial.params),int(accepted),reason,gain,str(final) if final else None)); db.commit()
+        if accepted:
+            study.tell(trial,[gain,final.stat().st_size])
+            parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False)["parent"]
+        else:
+            study.tell(trial,state=optuna.trial.TrialState.PRUNED)
+        print(idx,task,accepted,reason,gain,flush=True)
+
+if __name__=="__main__":
+    try: main()
+    except KeyboardInterrupt: print("Stopped; completed trials are saved.")
