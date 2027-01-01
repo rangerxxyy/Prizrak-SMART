@@ -48,6 +48,10 @@ def main():
     assert blocks(parent.path.read_text())[1][:80]==original
     seeds=[s for start in (229000,232000,239000,249000,259000,269000,405000) for s in range(start,start+500,100)]
     tasks=["short","bulk","udp","idle","cold","stale","reliability","peak","balance","uncertainty","history","loss"]
+    # These raw feature slots are invariant under every defined counterfactual
+    # (speed, loss, peak, age and evidence). Restricting both the outer gate and
+    # residual tree to them makes paired counterfactual predictions cancel exactly.
+    stable_features=[1,2,3,4,5,6,7,8,9,15,16,22,23]
     study=optuna.create_study(study_name="aee-v2",storage="sqlite:///"+str((root/"optuna-v2.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
     # Recover interrupted optimizer transactions from the committed journal.
     for t in study.get_trials(deepcopy=False,states=(optuna.trial.TrialState.RUNNING,)):
@@ -76,7 +80,7 @@ def main():
         leaves=trial.suggest_int("leaves",3,16)
         scale=trial.suggest_float("scale",.01,.5,log=True)
         penalty=trial.suggest_float("penalty",1,16,log=True)
-        feature=trial.suggest_categorical("gate_feature",[0,1,3,8,12,14,15,16,17,18,24])
+        feature=trial.suggest_categorical("gate_feature",[1,2,3,4,5,6,7,8,9,15,16,22,23])
         side=trial.suggest_categorical("gate_side",[True,False])
         quantile=trial.suggest_float("gate_quantile",.1,.9)
         idx=trial.number
@@ -107,7 +111,7 @@ def main():
                     # Fit relative utility within groups, not absolute score calibration.
                     target=np.clip(((yg-yg.mean(1,keepdims=True))-(pg-pg.mean(1,keepdims=True))).ravel(),-.05,.05)
                 target[abs(p-.4)<.08]=0.
-                tx=e.T(x)
+                tx=e.T(x)[:,stable_features]
                 m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
                 tree=m.dump_model()["tree_info"][0]["tree_structure"]
                 if "leaf_index" in tree: raise ValueError("constant tree")
@@ -125,16 +129,16 @@ def main():
                         left_ids=np.full(len(left),-1,dtype=np.int32)
                         right_ids=np.full(len(right),-1,dtype=np.int32)
                         if left_ok.any():
-                            left_ids[left_ok]=m.predict(e.T(left[left_ok]),pred_leaf=True,num_threads=args.threads).ravel()
+                            left_ids[left_ok]=m.predict(e.T(left[left_ok])[:,stable_features],pred_leaf=True,num_threads=args.threads).ravel()
                         if right_ok.any():
-                            right_ids[right_ok]=m.predict(e.T(right[right_ok]),pred_leaf=True,num_threads=args.threads).ravel()
+                            right_ids[right_ok]=m.predict(e.T(right[right_ok])[:,stable_features],pred_leaf=True,num_threads=args.threads).ravel()
                         asymmetric=left_ids!=right_ids
                         frozen_leaves.update(left_ids[asymmetric & (left_ids>=0)].tolist())
                         frozen_leaves.update(right_ids[asymmetric & (right_ids>=0)].tolist())
                 def node(t):
                     if "leaf_index" in t:
                         return 0. if t["leaf_index"] in frozen_leaves else round(float(t["leaf_value"])*scale,8)
-                    return (t["split_feature"],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
+                    return (stable_features[t["split_feature"]],float(t["threshold"]),node(t["left_child"]),node(t["right_child"]))
                 if len(frozen_leaves)>=m.dump_model()["tree_info"][0]["num_leaves"]: raise ValueError("all leaves protected")
                 h,b,f=blocks(parent.path.read_text())
                 n=gate(node(tree),[(feature,scaled(feature,cut),side)])
