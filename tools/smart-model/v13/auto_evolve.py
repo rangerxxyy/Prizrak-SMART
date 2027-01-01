@@ -1,5 +1,5 @@
 """Autonomous append-only SMART research. Run from v13. No release writes."""
-import argparse, json, os, re, sqlite3, time
+import argparse, json, os, re, sqlite3, time, math
 from pathlib import Path
 
 def main():
@@ -7,19 +7,23 @@ def main():
     ap.add_argument("--hours",type=float,default=24)
     ap.add_argument("--continuous",action="store_true")
     ap.add_argument("--trials",type=int,default=0)
-    ap.add_argument("--threads",type=int,default=2)
+    ap.add_argument("--threads",type=int,default=min(4,os.cpu_count() or 1))
+    ap.add_argument("--state",default="aee-state")
     ap.add_argument("--status",action="store_true")
     ap.add_argument("--resume",action="store_true")
     ap.add_argument("--export-best",action="store_true")
     args=ap.parse_args()
     if args.threads<1 or args.hours<=0 or args.trials<0: ap.error("invalid resource limits")
-    root=Path("aee-state"); root.mkdir(exist_ok=True)
+    root=Path(args.state); root.mkdir(exist_ok=True)
     db=sqlite3.connect(root/"history.sqlite",timeout=30)
-    db.execute("CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY, task TEXT, params TEXT, accepted INTEGER, reason TEXT, gain REAL, model TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS trials_v2(id INTEGER PRIMARY KEY, task TEXT, params TEXT, accepted INTEGER, reason TEXT, gain REAL, model TEXT)")
     db.commit()
-    best=db.execute("SELECT model FROM trials WHERE accepted=1 ORDER BY id DESC LIMIT 1").fetchone()
+    best=db.execute("SELECT model FROM trials_v2 WHERE accepted=1 ORDER BY id DESC LIMIT 1").fetchone()
     if args.status:
-        print(db.execute("SELECT count(*),coalesce(sum(accepted),0) FROM trials").fetchone(),best); return
+        print(db.execute("SELECT count(*),coalesce(sum(accepted),0) FROM trials_v2").fetchone(),best)
+        for row in db.execute("SELECT task,count(*),sum(accepted),max(gain) FROM trials_v2 GROUP BY task"): print(row)
+        for row in db.execute("SELECT reason,count(*) FROM trials_v2 WHERE accepted=0 GROUP BY reason ORDER BY count(*) DESC LIMIT 10"): print(row)
+        return
     if args.export_best:
         import shutil
         shutil.copyfile(best[0] if best else "finalists/clock.bin",root/"Model-experimental.bin"); return
@@ -37,10 +41,10 @@ def main():
     assert blocks(parent.path.read_text())[1][:80]==original
     seeds=[s for start in (229000,232000,239000,249000,259000,269000,405000) for s in range(start,start+500,100)]
     tasks=["short","bulk","udp","idle","cold","stale","reliability","peak","balance","uncertainty","history","loss"]
-    study=optuna.create_study(study_name="aee-v1",storage="sqlite:///"+str((root/"optuna.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
+    study=optuna.create_study(study_name="aee-v2",storage="sqlite:///"+str((root/"optuna-v2.sqlite").resolve()),load_if_exists=True,directions=["maximize","minimize"],sampler=optuna.samplers.NSGAIISampler(seed=42))
     # Recover interrupted optimizer transactions from the committed journal.
     for t in study.get_trials(deepcopy=False,states=(optuna.trial.TrialState.RUNNING,)):
-        row=db.execute("SELECT accepted,gain,model FROM trials WHERE id=?",(t.number,)).fetchone()
+        row=db.execute("SELECT accepted,gain,model FROM trials_v2 WHERE id=?",(t.number,)).fetchone()
         if row and row[0]:
             study.tell(t.number,[row[1],Path(row[2]).stat().st_size])
         else:
@@ -58,7 +62,12 @@ def main():
     while time.monotonic()<deadline and (not args.trials or count<args.trials):
         count+=1
         trial=study.ask()
-        task=trial.suggest_categorical("task",tasks)
+        # UCB-style scheduling balances exploration and previously successful cohorts.
+        history={r[0]:(r[1],r[2] or 0) for r in db.execute("SELECT task,count(*),sum(accepted) FROM trials_v2 GROUP BY task")}
+        total=sum(v[0] for v in history.values())
+        task=max(tasks,key=lambda k: (history.get(k,(0,0))[1]+1)/(history.get(k,(0,0))[0]+2)+math.sqrt(2*math.log(total+2)/(history.get(k,(0,0))[0]+1)))
+        strategy=trial.suggest_categorical("strategy",["pairwise","top1","calibrated"])
+        trial.set_user_attr("task",task)
         leaves=trial.suggest_int("leaves",3,16)
         scale=trial.suggest_float("scale",.01,.5,log=True)
         penalty=trial.suggest_float("penalty",1,16,log=True)
@@ -77,6 +86,17 @@ def main():
             dy=yg[:,:,None]-yg[:,None,:]; dp=pg[:,:,None]-pg[:,None,:]
             wrong=(abs(dy)>.05)&(dy*dp<=0)
             target=np.clip(np.where(wrong,.35*dy-dp,0).sum(2)/np.maximum(1,wrong.sum(2)+penalty*((dy*dp>0)&(abs(dp)<.08)).sum(2)),-.05,.05).ravel()
+            if strategy=="top1":
+                winner=yg.argmax(1); chosen=pg.argmax(1)
+                correction=np.zeros_like(pg)
+                rows=np.where(yg[np.arange(len(yg)),winner]-yg[np.arange(len(yg)),chosen]>.005)[0]
+                correction[rows,winner]=.05
+                correction[rows,chosen]=-.05
+                target=correction.ravel()
+            elif strategy=="calibrated":
+                # Fit relative utility within groups, not absolute score calibration.
+                target=np.clip(((yg-yg.mean(1,keepdims=True))-(pg-pg.mean(1,keepdims=True))).ravel(),-.05,.05)
+            target[abs(p-.4)<.08]=0.
             tx=e.T(x)
             m=e.lgb.train(dict(objective="regression",learning_rate=1.,num_leaves=leaves,max_depth=5,min_data_in_leaf=30,num_threads=args.threads,deterministic=True,force_col_wise=True,verbosity=-1),e.lgb.Dataset(tx[eligible],target[eligible]),num_boost_round=1)
             tree=m.dump_model()["tree_info"][0]["tree_structure"]
@@ -136,7 +156,7 @@ def main():
             final=root/(sha(path)+".bin"); os.replace(path,final)
         else:
             path.unlink(missing_ok=True); final=None
-        db.execute("INSERT INTO trials VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps(trial.params),int(accepted),reason,gain,str(final) if final else None)); db.commit()
+        db.execute("INSERT INTO trials_v2 VALUES(?,?,?,?,?,?,?)",(idx,task,json.dumps({**trial.params,"task":task}),int(accepted),reason,gain,str(final) if final else None)); db.commit()
         if accepted:
             study.tell(trial,[gain,final.stat().st_size])
             parent=Model(final); baseline["parent"]=run({"parent":parent},seeds,False)["parent"]
@@ -144,6 +164,7 @@ def main():
             study.tell(trial,[-1.0,131073])
         print(idx,task,accepted,reason,gain,flush=True)
         if len(parent.trees)>=96: break
+        if count%10==0: print("scheduler",history,flush=True)
 
 if __name__=="__main__":
     try: main()
