@@ -19,6 +19,7 @@ jobs:
           python-version: '3.13'
       - run: pip install -r requirements.txt
       - run: python v141_rank.py
+      - run: python v141_local.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
